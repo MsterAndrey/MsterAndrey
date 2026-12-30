@@ -1,0 +1,18 @@
+[package]
+name = "nexus-trust"
+version = "0.1.0"
+description = "NEXUS TRUST: registro de transparencia (árbol de Merkle RFC 9162), checkpoints firmados (C2SP signed note) y testigos. Prototipo, sin auditar."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+sha2 = "0.10"
+ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["std", "zeroize"] }
+base64 = "=0.22.1"
+getrandom = "0.2"
+zeroize = "1.8"
+
+[dev-dependencies]
+hex = "0.4"
+proptest = "1.6"
