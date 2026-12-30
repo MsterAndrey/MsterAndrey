@@ -17,3 +17,4 @@ Todos los ADR actuales están **Propuestos**: requieren aprobación del fundador
 | [0010](ADR-0010-web-independiente-distribucion-controlada.md) | Web independiente y distribución controlada | Propuesto |
 | [0011](ADR-0011-compartimentos-legales-por-cliente-o-caso.md) | Sector legal: un compartimento por cliente o por caso | Aceptado |
 | [0012](ADR-0012-tpm-2-obligatorio.md) | TPM 2.0 obligatorio, sin excepciones | Aceptado |
+| [0013](ADR-0013-reparto-de-claves-hpke.md) | Reparto de claves de carpeta entre equipos con HPKE | Aceptado (prototipo) |
