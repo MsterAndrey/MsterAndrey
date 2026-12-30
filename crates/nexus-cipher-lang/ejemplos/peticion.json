@@ -1,0 +1,7 @@
+{
+  "principal": { "id": "p-4", "groups": ["caso-2026-114"] },
+  "action": "vault::Read",
+  "resource": { "type": "Compartment", "id": "f-12", "owner_group": "caso-2026-114", "classification": "Confidential" },
+  "device": { "posture": { "disk_encrypted": true, "os_supported": true } },
+  "request": { "assurance": "AAL2", "time": 1798660800 }
+}

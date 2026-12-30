@@ -974,6 +974,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexus-cipher-lang"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "nexus-client"
 version = "0.1.0"
 dependencies = [

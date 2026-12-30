@@ -56,6 +56,7 @@ NEXUS CUBE es una propuesta de **infraestructura de seguridad empresarial**: ide
 | [`crates/nexus-server`](crates/nexus-server/) | NEXUS Server (prototipo): organización, equipos, aprobaciones M-de-N, copias cifradas, auditoría |
 | [`crates/nexus-keyshare`](crates/nexus-keyshare/) | Reparto de claves de carpeta entre equipos con HPKE (RFC 9180) |
 | [`crates/nexus-cipher-ai`](crates/nexus-cipher-ai/) | CIPHER AI con un modelo local («Jarvis»): propone, el motor valida, nunca ejecuta |
+| [`crates/nexus-cipher-lang`](crates/nexus-cipher-lang/) | Lenguaje CIPHER: políticas permit/forbid/require_approval; deniega ante errores |
 | [`crates/nexus-client`](crates/nexus-client/) | Cliente de NEXUS Server: peticiones firmadas por el equipo (TPM) y verificación de NEXUS TRUST |
 | [`crates/nexus-diagnostico`](crates/nexus-diagnostico/) | Herramienta de diagnóstico de equipos Windows (TPM 2.0, Windows 11, Secure Boot, BitLocker) para antes de la venta |
 | [`desktop/`](desktop/) | Prototipo navegable de la aplicación de escritorio (datos ficticios, sin cifrado real) |

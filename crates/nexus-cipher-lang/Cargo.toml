@@ -1,0 +1,18 @@
+[package]
+name = "nexus-cipher-lang"
+version = "0.1.0"
+description = "CIPHER: subconjunto de políticas (permit / forbid / require_approval). Total, determinista, deniega ante errores. Prototipo."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+proptest = "1"
+
+[[bin]]
+name = "cipher"
+path = "src/main.rs"

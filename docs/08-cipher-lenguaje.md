@@ -1,6 +1,6 @@
 # 8. CIPHER — Diseño preliminar del lenguaje
 
-> Estado: diseño v0.1 [ORIGINAL]. Sin implementación. La gramática y el sistema de tipos deben revisarse por un especialista en lenguajes y métodos formales antes de implementarse.
+> Estado: diseño v0.1 [ORIGINAL]. **El subconjunto de políticas (§8.3, primera parte) está implementado como prototipo** en [`crates/nexus-cipher-lang`](../crates/nexus-cipher-lang/); el resto, sin implementación. La gramática y el sistema de tipos deben revisarse por un especialista en lenguajes y métodos formales antes de implementarse.
 
 ## 8.1 Filosofía
 

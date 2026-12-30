@@ -1,0 +1,29 @@
+module bufete.vault.policies
+version 3
+
+import nexus.std.{Principal, Device, Resource, Request}
+
+/// Los miembros del grupo propietario pueden leer si su equipo cumple la postura.
+permit read_compartment
+  when action == vault::Read
+   and resource is Compartment
+   and principal in resource.owner_group
+   and device.posture.disk_encrypted
+   and device.posture.os_supported
+   and request.assurance >= AAL2
+
+/// Datos clasificados como "restringido" exigen credencial de nivel crítico.
+forbid read_restricted_without_aal3
+  when action == vault::Read
+   and resource.classification == Restricted
+   and request.assurance < AAL3
+
+/// La exportación la pide un miembro y siempre requiere 2 custodios distintos del solicitante.
+permit export_by_member
+  when action == vault::Export
+   and principal in resource.owner_group
+
+require_approval export_compartment
+  when action == vault::Export
+  quorum 2 of group("custodians") excluding principal.id
+  expires 24h
