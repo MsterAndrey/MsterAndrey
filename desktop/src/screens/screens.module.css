@@ -122,3 +122,14 @@
 .restoreForm select, .restoreForm input {
   height: 40px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--bg-0); color: var(--text-1); font: inherit;
 }
+
+/* NEXUS SENTINEL */
+.sentinel { display: grid; gap: 12px; margin-bottom: 20px; }
+.sentinelCard { padding: 16px 18px; display: grid; gap: 8px; }
+.sentinelCard p { margin: 0; }
+.sentinelHead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sentinelHead small { color: var(--text-3); margin-left: auto; }
+.sentinelAlta { border-color: rgba(239, 68, 68, 0.55); background: linear-gradient(0deg, rgba(239, 68, 68, 0.07), rgba(239, 68, 68, 0.07)), var(--surface-1, transparent); }
+.sentinelAlta .sentinelHead { color: #fca5a5; }
+.sentinelMedia { border-color: rgba(245, 158, 11, 0.5); }
+.sentinelMedia .sentinelHead { color: #fcd34d; }

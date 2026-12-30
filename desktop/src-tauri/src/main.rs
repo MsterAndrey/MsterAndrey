@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ai;
+mod sentinel;
 mod server;
 
 use std::collections::HashMap;
@@ -100,7 +101,7 @@ fn hwnd_of(_: &WebviewWindow) -> Result<isize, String> {
 }
 
 /// Pide Windows Hello sobre la ventana de la aplicación, en un hilo de fondo.
-async fn require_hello(window: &WebviewWindow, message: String) -> Result<(), String> {
+pub(crate) async fn require_hello(window: &WebviewWindow, message: String) -> Result<(), String> {
     let hwnd = hwnd_of(window)?;
     let r = tauri::async_runtime::spawn_blocking(move || {
         nexus_tpm::windows_hello_for_window(hwnd, &message)
@@ -116,7 +117,7 @@ async fn require_hello(window: &WebviewWindow, message: String) -> Result<(), St
     }
 }
 
-fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path().app_local_data_dir().map_err(|e| e.to_string())
 }
 
@@ -139,6 +140,7 @@ async fn unlock(
     app: tauri::AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
+    sentinel_state: State<'_, sentinel::SentinelState>,
 ) -> Result<Session, String> {
     require_hello(&window, "Desbloquear NEXUS CUBE en este equipo".into()).await?;
     let dir = data_dir(&app)?;
@@ -161,6 +163,7 @@ async fn unlock(
         .vault
         .lock()
         .map_err(|_| "estado interno no disponible".to_string())? = Some(vault);
+    sentinel::open(&app, &sentinel_state)?;
     Ok(Session {
         usuario,
         organizacion: "Este equipo".into(),
@@ -168,7 +171,13 @@ async fn unlock(
 }
 
 #[tauri::command]
-fn lock(state: State<'_, AppState>) -> Result<(), String> {
+fn lock(
+    state: State<'_, AppState>,
+    sentinel_state: State<'_, sentinel::SentinelState>,
+) -> Result<(), String> {
+    if let Ok(mut g) = sentinel_state.0.lock() {
+        *g = None;
+    }
     *state
         .vault
         .lock()
@@ -240,9 +249,12 @@ fn list_files(state: State<'_, AppState>, id: String) -> Result<Vec<FileDto>, St
 async fn add_files(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
+    sentinel_state: State<'_, sentinel::SentinelState>,
     id: String,
 ) -> Result<usize, String> {
+    let carpeta = id.clone();
     let id = parse_id(&id)?;
+    sentinel::check_writable(&sentinel_state, &carpeta)?;
     let picked = app
         .dialog()
         .file()
@@ -263,8 +275,11 @@ async fn add_files(
             ));
         }
         let bytes = zeroize::Zeroizing::new(std::fs::read(&path).map_err(|e| e.to_string())?);
+        sentinel::check_writable(&sentinel_state, &carpeta)
+            .map_err(|e| format!("Se guardaron {added} archivo(s). {e}"))?;
         with_vault(&state, |v| v.put(&id, &name, &bytes))?;
         added += 1;
+        sentinel::observe(&sentinel_state, &carpeta, &name, &bytes)?;
     }
     Ok(added)
 }
@@ -457,6 +472,7 @@ fn main() {
             vault: Mutex::new(None),
         })
         .manage(server::ServerState::new())
+        .manage(sentinel::SentinelState(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![
             unlock,
             lock,
@@ -479,7 +495,12 @@ fn main() {
             server::keys_sync,
             ai::ai_status,
             ai::ai_configure,
-            ai::ai_propose
+            ai::ai_propose,
+            sentinel::sentinel_status,
+            sentinel::sentinel_unfreeze,
+            sentinel::sentinel_freeze,
+            sentinel::sentinel_suppress,
+            sentinel::sentinel_ack
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar NEXUS CUBE");

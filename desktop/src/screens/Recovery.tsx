@@ -17,7 +17,7 @@ type Phase =
   | { k: 'restoring'; plan: RestorePlan }
   | { k: 'done'; plan: RestorePlan; result: RestoreResult };
 
-type Props = { service: NexusService; initial?: string; compartments: Compartment[]; initialId?: string };
+type Props = { service: NexusService; initial?: string; compartments: Compartment[]; initialId?: string; initialAt?: number };
 
 export function Recovery(props: Props) {
   const [ai, setAi] = useState<AiStatus | null>(props.service.modo === 'real' ? null : { configurado: true, nombre: 'CIPHER AI' });
@@ -30,7 +30,7 @@ export function Recovery(props: Props) {
     if (!ai.configurado || manual) {
       return (
         <>
-          <RestoreForm service={props.service} compartments={props.compartments} initialId={props.initialId} />
+          <RestoreForm service={props.service} compartments={props.compartments} initialId={props.initialId} initialAt={props.initialAt} />
           {!ai.configurado && <AiSetup service={props.service} onReady={setAi} />}
           {ai.configurado && <div className={s.page}><button type="button" className="btn btn-secondary" onClick={() => setManual(false)}>Volver a CIPHER AI</button></div>}
         </>

@@ -8,12 +8,12 @@ const toInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(
 const etiqueta = (d: Date) =>
   d.toLocaleString('es-CO', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-type Props = { service: NexusService; compartments: Compartment[]; initialId?: string };
+type Props = { service: NexusService; compartments: Compartment[]; initialId?: string; initialAt?: number };
 
 /** Recuperación en la versión real: carpeta + instante. Windows Hello lo pide el servicio (Rust). */
-export function RestoreForm({ service, compartments, initialId }: Props) {
+export function RestoreForm({ service, compartments, initialId, initialAt }: Props) {
   const [id, setId] = useState(initialId ?? compartments[0]?.id ?? '');
-  const [when, setWhen] = useState(() => toInput(new Date(Date.now() - 60 * 60 * 1000)));
+  const [when, setWhen] = useState(() => toInput(new Date(initialAt ? initialAt * 1000 : Date.now() - 60 * 60 * 1000)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RestoreResult | null>(null);

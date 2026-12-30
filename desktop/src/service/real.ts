@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { ActivityEvent, AiStatus, Compartment, DeviceStatus, FileVersion, NexusService, RestorePlan } from './types';
+import type { ActivityEvent, AiStatus, Compartment, DeviceStatus, FileVersion, NexusService, RestorePlan, SentinelStatus } from './types';
 
 /**
  * Servicio REAL: llama a los comandos de Rust de la aplicación (desktop/src-tauri).
@@ -62,6 +62,11 @@ export const realService: NexusService = {
     return { restaurados: r.restaurados, noPresentes: r.no_presentes, carpeta: r.carpeta, ubicacion: r.ubicacion };
   },
   reveal: (ubicacion) => invoke('reveal', { path: ubicacion }),
+  sentinelStatus: () => invoke<SentinelStatus>('sentinel_status'),
+  sentinelUnfreeze: (id) => invoke<void>('sentinel_unfreeze', { id }),
+  sentinelFreeze: (id) => invoke<void>('sentinel_freeze', { id }),
+  sentinelSuppress: (id, horas, motivo) => invoke<void>('sentinel_suppress', { id, horas, motivo }),
+  sentinelAck: (alerta) => invoke<void>('sentinel_ack', { alerta }),
   aiStatus: () => invoke<AiStatus>('ai_status'),
   configureAi: async (nombre, endpoint, modelo) => (await invoke<{ modelos: string[] }>('ai_configure', { nombre, endpoint, modelo })).modelos,
   proposeRestore,

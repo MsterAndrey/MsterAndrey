@@ -20,6 +20,7 @@ p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa", "st
 
 [dev-dependencies]
 nexus-cipher-ai = { path = "../nexus-cipher-ai" }
+nexus-sentinel = { path = "../nexus-sentinel" }
 nexus-server = { path = "../nexus-server" }
 tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "net"] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio"] }

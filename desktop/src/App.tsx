@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { mockService } from './service/mock';
 import { isDesktopApp, realService } from './service/real';
-import type { ActivityEvent, Compartment, DeviceStatus, NexusService } from './service/types';
+import type { ActivityEvent, Compartment, DeviceStatus, NexusService, SentinelStatus } from './service/types';
 import { Shell, VIEWS, type View } from './components/Shell';
 import { Lock } from './screens/Lock';
 import { Home } from './screens/Home';
 import { Folders } from './screens/Folders';
 import { Recovery } from './screens/Recovery';
+import { SentinelPanel } from './screens/Sentinel';
 import { Activity } from './screens/Activity';
 import { Device } from './screens/Device';
 import { Admin } from './screens/admin/Admin';
@@ -34,6 +35,8 @@ export function App() {
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [restoreFrom, setRestoreFrom] = useState<Compartment | undefined>();
+  const [restoreAt, setRestoreAt] = useState<number | undefined>();
+  const [sentinel, setSentinel] = useState<SentinelStatus | null>(null);
   // Consola de administración: en la app instalable, contra NEXUS Server si el equipo está conectado; en la demo, datos ficticios.
   const [adminService, setAdminService] = useState<AdminService>(isDesktopApp ? adminDisconnected : adminMock);
   const refreshServer = useCallback(() => {
@@ -52,7 +55,15 @@ export function App() {
     const [c, a] = await Promise.all([service.listCompartments(), service.recentActivity()]);
     setCompartments(c);
     setActivity(a);
+    if (service.sentinelStatus) setSentinel(await service.sentinelStatus());
   }, []);
+
+  // SENTINEL puede congelar una carpeta mientras se trabaja: se consulta cada 15 s.
+  useEffect(() => {
+    if (!session || !service.sentinelStatus) return;
+    const t = window.setInterval(() => void service.sentinelStatus!().then(setSentinel).catch(() => {}), 15000);
+    return () => window.clearInterval(t);
+  }, [session]);
 
   useEffect(() => {
     if (!session) return;
@@ -83,6 +94,19 @@ export function App() {
         <p role="status">Cargando…</p>
       ) : (
         <>
+          {sentinel && (
+            <SentinelPanel
+              service={service}
+              status={sentinel}
+              compartments={compartments}
+              onChanged={() => void reload().catch(() => {})}
+              onRestore={(c, antesDe) => {
+                setRestoreFrom(c);
+                setRestoreAt(antesDe);
+                navigate('recuperacion');
+              }}
+            />
+          )}
           {view === 'inicio' && (
             <Home usuario={session.usuario} device={device} compartments={compartments} activity={activity} onNavigate={navigate} />
           )}
@@ -93,17 +117,25 @@ export function App() {
               onChanged={reload}
               onRestore={(c) => {
                 setRestoreFrom(c);
+                setRestoreAt(undefined);
                 navigate('recuperacion');
               }}
             />
           )}
           {view === 'recuperacion' && (
             <Recovery
-              key={restoreFrom?.id ?? 'nueva'}
+              key={`${restoreFrom?.id ?? 'nueva'}-${restoreAt ?? ''}`}
               service={service}
               compartments={compartments}
               initialId={restoreFrom?.id}
-              initial={restoreFrom ? `Recupera los archivos de «${restoreFrom.nombre}» como estaban ayer a las 6 de la tarde` : undefined}
+              initialAt={restoreAt}
+              initial={
+                restoreFrom
+                  ? restoreAt
+                    ? `Recupera «${restoreFrom.nombre}» como estaba el ${new Date(restoreAt * 1000).toLocaleString('es-CO', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`
+                    : `Recupera los archivos de «${restoreFrom.nombre}» como estaban ayer a las 6 de la tarde`
+                  : undefined
+              }
             />
           )}
           {view === 'actividad' && <Activity service={service} activity={activity} />}

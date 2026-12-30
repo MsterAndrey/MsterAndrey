@@ -2,6 +2,8 @@
 
 ## Parte A — NEXUS SENTINEL
 
+> Estado: la detección de cifrado masivo sobre la bóveda local y el congelamiento reversible están implementados como prototipo en [`crates/nexus-sentinel`](../crates/nexus-sentinel/). El resto de esta parte sigue siendo diseño.
+
 ### A.1 Alcance por fases
 
 | Fase | Alcance |

@@ -992,6 +992,7 @@ dependencies = [
  "hex",
  "nexus-cipher-ai",
  "nexus-keyshare",
+ "nexus-sentinel",
  "nexus-server",
  "nexus-trust",
  "p256",
@@ -1035,6 +1036,15 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "zeroize",
+]
+
+[[package]]
+name = "nexus-sentinel"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -122,7 +122,8 @@ Situación declarada por el fundador: trabaja solo, sin equipo ni presupuesto po
 | Sincronización de copias cifradas de archivos entre equipos | Pendiente |
 | CIPHER AI con «Jarvis» como modelo local ([`crates/nexus-cipher-ai`](../crates/nexus-cipher-ai/)): propone recuperaciones, nunca ejecuta | Hecho (falta probar con el Jarvis real) |
 | Lenguaje CIPHER, subconjunto de políticas ([`crates/nexus-cipher-lang`](../crates/nexus-cipher-lang/)) | Hecho (prototipo, sin revisión formal) |
-| SENTINEL básico | Siguiente |
+| SENTINEL básico ([`crates/nexus-sentinel`](../crates/nexus-sentinel/)): cifrado masivo en la bóveda ⇒ carpeta congelada (reversible) | Hecho (umbrales sin calibrar) |
+| Sincronización de copias cifradas entre equipos (con las claves de carpeta HPKE) | Siguiente |
 | Siguientes prototipos pequeños: parser de CIPHER, verificador de TRUST | Por hacer |
 
 **Lo que NO se debe hacer solo**

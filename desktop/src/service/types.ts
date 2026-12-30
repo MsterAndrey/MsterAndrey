@@ -71,6 +71,26 @@ export interface RestorePlan {
   explicacion?: string;
 }
 
+export interface SentinelAlert {
+  id: number;
+  ts: number;
+  regla: string;
+  severidad: 'media' | 'alta';
+  carpeta: string;
+  nombre_carpeta?: string | null;
+  evidencia: { versiones: number; parecen_cifradas: number; cambios_de_formato: number; extensiones: Record<string, number>; ventana_s: number };
+  explicacion: string;
+  accion: 'congelada' | 'simulada' | 'propuesta' | 'solo_aviso' | 'suprimida';
+  atendida: boolean;
+}
+
+export interface SentinelStatus {
+  alertas: SentinelAlert[];
+  /** [id de carpeta, nombre, desde (unix)] */
+  congeladas: [string, string | null, number][];
+  simulacion: boolean;
+}
+
 export interface AiStatus {
   configurado: boolean;
   nombre?: string;
@@ -111,6 +131,14 @@ export interface NexusService {
   restoreAt(compartmentId: string, at: Date, etiqueta: string): Promise<RestoreResult>;
   /** Abre en el Explorador la carpeta con lo recuperado (sólo versión real). */
   reveal?(ubicacion: string): Promise<void>;
+  /** NEXUS SENTINEL en este equipo. Sólo en la versión real. */
+  sentinelStatus?(): Promise<SentinelStatus>;
+  /** Descongelar: el motor pide Windows Hello. */
+  sentinelUnfreeze?(id: string): Promise<void>;
+  sentinelFreeze?(id: string): Promise<void>;
+  /** Suprime las acciones automáticas sobre la carpeta (1 a 72 h, con motivo; Windows Hello en el motor). */
+  sentinelSuppress?(id: string, horas: number, motivo: string): Promise<void>;
+  sentinelAck?(alerta: number): Promise<void>;
   /** Estado del modelo local de CIPHER AI («Jarvis»). Sólo en la versión real. */
   aiStatus?(): Promise<AiStatus>;
   /** Conecta CIPHER AI con un modelo que se ejecuta en este equipo. Devuelve los modelos disponibles. */

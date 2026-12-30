@@ -57,10 +57,12 @@ export function Folders({ service, compartments, onChanged, onRestore }: Props) 
   const addFiles = () =>
     void run(async () => {
       if (!selected) return;
-      const n = await service.addFiles(selected.id);
-      if (n > 0) {
+      try {
+        const n = await service.addFiles(selected.id);
+        if (n > 0) await loadFiles();
+      } finally {
+        // También si SENTINEL detuvo la importación: así aparece su aviso enseguida.
         await onChanged();
-        await loadFiles();
       }
     });
 

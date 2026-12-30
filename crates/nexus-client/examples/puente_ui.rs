@@ -176,6 +176,106 @@ fn dispatch(p: &mut Perfil, cmd: &str, a: &Value) -> Result<Value, String> {
             { "id": "c-andina", "tipo": "cliente", "nombre": "Constructora Andina", "archivos": 12 },
             { "id": "c-114", "tipo": "caso", "nombre": "Caso 2026-114", "archivos": 4 },
         ])),
+        "list_files" => Ok(json!([])),
+        "add_files" => {
+            // Simula a un ransomware que guarda 12 archivos cifrados seguidos en la carpeta.
+            let id = s("id");
+            let mut sen = SENTINEL.lock().unwrap();
+            let ahora = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            let mut guardados = 0;
+            for i in 0..12u64 {
+                if sen.congelada(&id).is_some() {
+                    return Err(format!(
+                        "Se guardaron {guardados} archivo(s). SENTINEL congeló esta carpeta (sólo lectura) por un posible ransomware. Revisa el aviso de SENTINEL arriba; tus versiones anteriores están intactas."
+                    ));
+                }
+                let mut x = (i + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                let datos: Vec<u8> = (0..20_000)
+                    .map(|_| {
+                        x ^= x << 13;
+                        x ^= x >> 7;
+                        x ^= x << 17;
+                        (x >> 24) as u8
+                    })
+                    .collect();
+                let nombre = format!("Contrato {i}.pdf.locked");
+                sen.observar(
+                    ahora,
+                    &id,
+                    &nombre,
+                    &nexus_sentinel::analizar(&nombre, &datos),
+                );
+                guardados += 1;
+            }
+            Ok(json!(guardados))
+        }
+        "sentinel_status" => {
+            let sen = SENTINEL.lock().unwrap();
+            let nombres = [
+                ("c-andina", "Constructora Andina"),
+                ("c-114", "Caso 2026-114"),
+            ];
+            let nom = |id: &str| nombres.iter().find(|n| n.0 == id).map(|n| n.1);
+            let e = sen.estado();
+            let alertas: Vec<Value> = e
+                .alertas
+                .iter()
+                .rev()
+                .map(|a| {
+                    let mut v = serde_json::to_value(a).unwrap();
+                    v["nombre_carpeta"] = json!(nom(&a.carpeta));
+                    v
+                })
+                .collect();
+            let congeladas: Vec<Value> = e
+                .congeladas
+                .iter()
+                .map(|(id, c)| json!([id, nom(id), c.desde]))
+                .collect();
+            Ok(json!({ "alertas": alertas, "congeladas": congeladas, "simulacion": false }))
+        }
+        "sentinel_unfreeze" => {
+            eprintln!("[Windows Hello simulado] descongelar {}", s("id"));
+            SENTINEL
+                .lock()
+                .unwrap()
+                .descongelar(0, &s("id"), "Laura")
+                .map_err(|e| e.to_string())?;
+            Ok(Value::Null)
+        }
+        "sentinel_freeze" => {
+            SENTINEL.lock().unwrap().congelar(0, &s("id"), "Laura");
+            Ok(Value::Null)
+        }
+        "sentinel_suppress" => {
+            eprintln!("[Windows Hello simulado] excepción {} h", a["horas"]);
+            let ahora = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            SENTINEL
+                .lock()
+                .unwrap()
+                .suprimir(
+                    ahora,
+                    &s("id"),
+                    a["horas"].as_u64().unwrap_or(0) * 3600,
+                    &s("motivo"),
+                    "Laura",
+                )
+                .map_err(|e| e.to_string())?;
+            Ok(Value::Null)
+        }
+        "sentinel_ack" => {
+            SENTINEL
+                .lock()
+                .unwrap()
+                .atender(a["alerta"].as_u64().unwrap_or(0));
+            Ok(Value::Null)
+        }
         "ai_status" => Ok(
             json!({ "configurado": true, "nombre": "Jarvis", "endpoint": modelo_url(), "modelo": "jarvis" }),
         ),
@@ -316,6 +416,13 @@ async fn invoke(
 
 /// Modelo local simulado (interfaz de Ollama/LM Studio): propone «ayer a las 18:00» para la carpeta mencionada.
 static MODELO: Mutex<Option<String>> = Mutex::new(None);
+static SENTINEL: std::sync::LazyLock<Mutex<nexus_sentinel::Sentinel>> =
+    std::sync::LazyLock::new(|| {
+        Mutex::new(nexus_sentinel::Sentinel::new(
+            Default::default(),
+            Default::default(),
+        ))
+    });
 
 fn modelo_url() -> String {
     MODELO.lock().unwrap().clone().unwrap_or_default()
