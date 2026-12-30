@@ -104,6 +104,25 @@ fn tpm_decrypt(_: &[u8]) -> Result<Zeroizing<Vec<u8>>, Error> {
     Err(Error::KeyStore("TPM no disponible fuera de Windows".into()))
 }
 
+/// Cifra datos pequeños (≤ 190 bytes) con la clave raíz del TPM: sólo este equipo podrá descifrarlos.
+/// Se usa para guardar la clave privada HPKE del equipo.
+///
+/// # Errors
+/// Sin TPM 2.0 o fuera de Windows.
+pub fn seal_with_tpm(data: &[u8]) -> Result<Vec<u8>, Error> {
+    #[cfg(windows)]
+    ncrypt::ensure_root_key(ROOT_KEY_NAME)?;
+    tpm_encrypt(data)
+}
+
+/// Descifra lo cifrado con [`seal_with_tpm`] en este mismo equipo.
+///
+/// # Errors
+/// Sin TPM, otro equipo o datos alterados.
+pub fn unseal_with_tpm(data: &[u8]) -> Result<Zeroizing<Vec<u8>>, Error> {
+    tpm_decrypt(data)
+}
+
 /// Resultado de pedir la verificación de Windows Hello.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HelloResult {

@@ -6,6 +6,7 @@ use std::sync::Mutex;
 
 use nexus_client::desktop::{ServerConfig, allowed_get, approval_summary, validate_server_url};
 use nexus_client::{Client, DeviceSigner, TrustMonitor, TrustStatus};
+use nexus_keyshare::DeviceKeyPair;
 use nexus_tpm::TpmDeviceKey;
 use serde_json::{Value, json};
 use tauri::{Manager, State, WebviewWindow};
@@ -47,6 +48,22 @@ fn cfg_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
         .join("server.json"))
+}
+
+fn hpke_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("hpke-key.tpm"))
+}
+
+/// Clave de cifrado (HPKE) del equipo: la privada se guarda cifrada por el TPM y sólo se descifra al usarla.
+fn hpke_key(app: &tauri::AppHandle) -> Result<DeviceKeyPair, String> {
+    let sealed = std::fs::read(hpke_path(app)?)
+        .map_err(|_| "este equipo no tiene clave de cifrado registrada".to_string())?;
+    let private = nexus_tpm::unseal_with_tpm(&sealed).map_err(|e| e.to_string())?;
+    DeviceKeyPair::from_private(&private).map_err(|e| e.to_string())
 }
 
 fn signer() -> Result<Box<dyn DeviceSigner>, String> {
@@ -91,7 +108,7 @@ pub fn server_status(app: tauri::AppHandle) -> Result<Value, String> {
     let cfg = ServerConfig::load(&cfg_path(&app)?).map_err(|e| e.to_string())?;
     Ok(match cfg {
         Some(c) => {
-            json!({ "conectado": true, "url": c.url, "entradas": c.last_checkpoint.map(|x| x.1) })
+            json!({ "conectado": true, "url": c.url, "entradas": c.last_checkpoint.map(|x| x.1), "huella": c.hpke_huella })
         }
         None => json!({ "conectado": false }),
     })
@@ -107,6 +124,7 @@ pub async fn server_connect(
 ) -> Result<Value, String> {
     validate_server_url(&url).map_err(|e| e.to_string())?;
     let path = cfg_path(&app)?;
+    let hpath = hpke_path(&app)?;
     let equipo = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Equipo".into());
     let conn = tauri::async_runtime::spawn_blocking(move || -> Result<Conn, String> {
         let mut client = Client::new(url.trim(), None, signer()?);
@@ -120,12 +138,21 @@ pub async fn server_connect(
         monitor
             .check(&note, |a, b| client.consistency(a, b))
             .map_err(|e| e.to_string())?;
+        // Clave de cifrado del equipo para recibir claves de carpeta: la privada queda cifrada por el TPM.
+        let kp = DeviceKeyPair::generate();
+        let sealed = nexus_tpm::seal_with_tpm(&kp.private_bytes()).map_err(|e| e.to_string())?;
+        if let Some(d) = hpath.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&hpath, sealed).map_err(|e| e.to_string())?;
+        let huella = client.register_hpke(&kp).map_err(|e| e.to_string())?;
         let mut cfg = ServerConfig {
             url: url.trim().to_owned(),
             device_id,
             trust_name: key.name.clone(),
             trust_public: hex::encode(key.public()),
             last_checkpoint: None,
+            hpke_huella: Some(huella),
         };
         cfg.remember(&monitor);
         cfg.save(&path).map_err(|e| e.to_string())?;
@@ -257,6 +284,17 @@ pub async fn admin_approve(
         c.client
             .post(&format!("/v1/approvals/{id}/approve"), &Value::Null)
             .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Genera y entrega las claves de carpeta pendientes (carpetas nuevas, accesos aprobados, rotaciones).
+#[tauri::command]
+pub async fn keys_sync(app: tauri::AppHandle) -> Result<Value, String> {
+    let kp = hpke_key(&app)?;
+    with_conn(&app, move |c| {
+        let r = c.client.sync_folder_keys(&kp).map_err(|e| e.to_string())?;
+        serde_json::to_value(r).map_err(|e| e.to_string())
     })
     .await
 }

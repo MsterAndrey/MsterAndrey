@@ -60,7 +60,10 @@ export function Admin({ service, onConnected }: { service: AdminService; onConne
   }, [service]);
 
   useEffect(() => {
-    if (service.disponible) void reload();
+    if (!service.disponible) return;
+    void reload();
+    // Al abrir la consola, entrega las claves de carpeta pendientes (p. ej., tras un acceso aprobado por otro socio).
+    service.syncKeys?.().then((t) => t && setMsg({ ok: true, text: t })).catch(() => {});
   }, [service, reload]);
 
   const act = async (f: () => Promise<string>) => {
@@ -162,6 +165,15 @@ export function Admin({ service, onConnected }: { service: AdminService; onConne
             </div>
           </section>
         </>
+      )}
+
+      {tab === 'accesos' && service.syncKeys && (
+        <div className={s.detailActions}>
+          <button type="button" className="btn btn-secondary" onClick={() => void act(async () => (await service.syncKeys!()) ?? 'No había claves pendientes de entregar.')}>
+            <Icon name="shield" size={16} />Entregar claves pendientes
+          </button>
+          <p className={a.muted}>Cada clave viaja cifrada para el equipo de la persona autorizada; el servidor no puede abrirla.</p>
+        </div>
       )}
 
       {tab === 'accesos' && (

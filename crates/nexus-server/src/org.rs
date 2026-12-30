@@ -67,6 +67,9 @@ pub struct Device {
     /// Clave pública ECDSA P-256 (SEC1, en hex). En producción, generada dentro del TPM.
     pub public_key: String,
     pub activo: bool,
+    /// Clave pública HPKE (X25519, hex) para recibir claves de carpeta. Se registra una sola vez.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hpke_key: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,6 +80,31 @@ pub struct Folder {
     /// Carpeta contraparte: nadie puede ser miembro de ambas (conflicto de intereses).
     pub conflicto_con: Option<FolderId>,
     pub miembros: BTreeSet<PersonId>,
+    /// Época de la clave de carpeta. Sube cada vez que alguien pierde el acceso (hay que rotar la clave).
+    #[serde(default = "epoca_inicial")]
+    pub epoca: u64,
+    /// Compromiso público de la clave de cada época (lo fija el primer sobre de la época).
+    #[serde(default)]
+    pub compromisos: BTreeMap<u64, String>,
+    /// Sobres con la clave cifrada para cada equipo: clave `"{época}:{equipo}"`. El servidor no puede abrirlos.
+    #[serde(default)]
+    pub sobres: BTreeMap<String, Sobre>,
+}
+
+fn epoca_inicial() -> u64 {
+    1
+}
+
+/// Sobre HPKE con la clave de carpeta para un equipo (ver `nexus-keyshare`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sobre {
+    pub suite: u16,
+    pub epoca: u64,
+    pub enc: String,
+    pub ct: String,
+    pub compromiso: String,
+    /// Equipo que lo entregó.
+    pub autor: DeviceId,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -167,9 +195,9 @@ pub struct Org {
     seq: u64,
 }
 
-type R<T> = Result<(T, Event), OrgError>;
+pub(crate) type R<T> = Result<(T, Event), OrgError>;
 
-fn ev(ts: u64, actor: &str, que: impl Into<String>, objeto: Option<&str>) -> Event {
+pub(crate) fn ev(ts: u64, actor: &str, que: impl Into<String>, objeto: Option<&str>) -> Event {
     Event {
         ts,
         actor: actor.to_owned(),
@@ -219,6 +247,7 @@ impl Org {
                 nombre: device_nombre.to_owned(),
                 public_key: public_key.to_owned(),
                 activo: true,
+                hpke_key: None,
             },
         );
         org
@@ -229,11 +258,11 @@ impl Org {
         format!("{prefix}-{}", self.seq)
     }
 
-    fn person(&self, id: &str) -> Result<&Person, OrgError> {
+    pub(crate) fn person(&self, id: &str) -> Result<&Person, OrgError> {
         self.people.get(id).ok_or(OrgError::NoExiste("persona"))
     }
 
-    fn folder(&self, id: &str) -> Result<&Folder, OrgError> {
+    pub(crate) fn folder(&self, id: &str) -> Result<&Folder, OrgError> {
         self.folders.get(id).ok_or(OrgError::NoExiste("carpeta"))
     }
 
@@ -410,6 +439,7 @@ impl Org {
                 nombre: device_nombre.to_owned(),
                 public_key: public_key.to_owned(),
                 activo: true,
+                hpke_key: None,
             },
         );
         let p = self.people.get_mut(&pid).expect("existe");
@@ -468,6 +498,7 @@ impl Org {
         for d in self.devices.values_mut().filter(|d| d.person_id == person) {
             d.activo = false;
         }
+        self.rotate_folders_of(person);
         Ok((
             (),
             ev(
@@ -588,6 +619,9 @@ impl Org {
                 responsable: actor.to_owned(),
                 conflicto_con: conflicto_con.map(str::to_owned),
                 miembros: [actor.to_owned()].into(),
+                epoca: 1,
+                compromisos: BTreeMap::new(),
+                sobres: BTreeMap::new(),
             },
         );
         if let Some(c) = conflicto_con {
@@ -698,11 +732,10 @@ impl Org {
         }
         let nombre = self.person(person)?.nombre.clone();
         let fnombre = f.nombre.clone();
-        self.folders
-            .get_mut(folder)
-            .expect("existe")
-            .miembros
-            .remove(person);
+        let f = self.folders.get_mut(folder).expect("existe");
+        if f.miembros.remove(person) {
+            f.epoca += 1;
+        }
         Ok((
             (),
             ev(
@@ -821,6 +854,10 @@ impl Org {
                     d.activo = false;
                 }
                 for f in self.folders.values_mut() {
+                    if f.miembros.contains(person) {
+                        // Pierde (o deja de poder usar) el acceso: la clave de la carpeta debe rotar.
+                        f.epoca += 1;
+                    }
                     if &f.responsable != person {
                         f.miembros.remove(person);
                     }
@@ -882,7 +919,9 @@ impl Org {
             ));
         }
         let nombre = d.nombre.clone();
+        let owner = d.person_id.clone();
         self.devices.get_mut(device).expect("existe").activo = false;
+        self.rotate_folders_of(&owner);
         Ok((
             (),
             ev(

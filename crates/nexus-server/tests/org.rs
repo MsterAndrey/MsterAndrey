@@ -321,3 +321,86 @@ fn reactivar_necesita_otro_administrador() {
         Err(OrgError::Conflicto(_))
     ));
 }
+
+mod claves {
+    use super::*;
+    use nexus_server::org::Sobre;
+
+    fn sobre(epoca: u64, compromiso: &str) -> Sobre {
+        Sobre {
+            suite: 1,
+            epoca,
+            enc: "ZW5j".into(),
+            ct: "Y3Q=".into(),
+            compromiso: compromiso.into(),
+            autor: String::new(),
+        }
+    }
+    fn dev(o: &Org, p: &str) -> String {
+        o.devices
+            .values()
+            .find(|d| d.person_id == p)
+            .unwrap()
+            .id
+            .clone()
+    }
+
+    #[test]
+    fn reglas_de_los_sobres() {
+        let mut b = bufete();
+        let (f, _) = b.o.create_folder(T, &b.laura, "Caso", None).unwrap();
+        let (dl, da) = (dev(&b.o, &b.laura), dev(&b.o, &b.andres));
+        let c1 = "a".repeat(64);
+        // Sin clave HPKE registrada, el equipo no puede recibir sobres.
+        assert!(matches!(
+            b.o.put_sobre(T, &dl, &f, &dl, sobre(1, &c1)),
+            Err(OrgError::Invalido(_))
+        ));
+        b.o.register_hpke(T, &dl, &"1".repeat(64), "h").unwrap();
+        assert!(
+            matches!(
+                b.o.register_hpke(T, &dl, &"2".repeat(64), "h"),
+                Err(OrgError::Conflicto(_))
+            ),
+            "una sola vez"
+        );
+        b.o.register_hpke(T, &da, &"3".repeat(64), "h").unwrap();
+        // Suite desconocida y época equivocada.
+        let mut s = sobre(1, &c1);
+        s.suite = 9;
+        assert!(matches!(
+            b.o.put_sobre(T, &dl, &f, &dl, s),
+            Err(OrgError::Invalido(_))
+        ));
+        assert!(matches!(
+            b.o.put_sobre(T, &dl, &f, &dl, sobre(2, &c1)),
+            Err(OrgError::Conflicto(_))
+        ));
+        b.o.put_sobre(T, &dl, &f, &dl, sobre(1, &c1)).unwrap();
+        // Andrés no es miembro: ni entrega ni recibe, ni ve la carpeta.
+        assert!(matches!(
+            b.o.put_sobre(T, &da, &f, &dl, sobre(1, &c1)),
+            Err(OrgError::NoAutorizado(_))
+        ));
+        assert!(matches!(
+            b.o.put_sobre(T, &dl, &f, &da, sobre(1, &c1)),
+            Err(OrgError::NoAutorizado(_))
+        ));
+        assert!(b.o.keys_view(&da, &f).is_err());
+        // Con acceso, aparece como pendiente; un compromiso distinto en la misma época se rechaza.
+        let (a, _) = b.o.request_access(T, &b.laura, &f, &b.andres).unwrap();
+        b.o.approve(T, &b.ricardo, &a).unwrap();
+        assert_eq!(b.o.keys_view(&dl, &f).unwrap().pendientes.len(), 1);
+        assert!(matches!(
+            b.o.put_sobre(T, &dl, &f, &da, sobre(1, &"b".repeat(64))),
+            Err(OrgError::Conflicto(_))
+        ));
+        b.o.put_sobre(T, &dl, &f, &da, sobre(1, &c1)).unwrap();
+        assert!(b.o.keys_view(&dl, &f).unwrap().pendientes.is_empty());
+        assert_eq!(b.o.keys_view(&da, &f).unwrap().mios.len(), 1);
+        // Retirar el acceso sube la época; la baja de un miembro también.
+        b.o.revoke_access(T, &b.laura, &f, &b.andres).unwrap();
+        assert_eq!(b.o.folders[&f].epoca, 2);
+        assert!(b.o.keys_view(&dl, &f).unwrap().compromiso.is_none());
+    }
+}

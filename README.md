@@ -54,6 +54,7 @@ NEXUS CUBE es una propuesta de **infraestructura de seguridad empresarial**: ide
 | [`crates/nexus-vault-local`](crates/nexus-vault-local/) | Motor del almacén local: carpetas cifradas por cliente/caso, versiones inmutables, recuperación, registro encadenado. **Claves sólo de desarrollo** |
 | [`crates/nexus-trust`](crates/nexus-trust/) | NEXUS TRUST: registro de auditoría verificable (Merkle RFC 9162, checkpoints C2SP, testigos) |
 | [`crates/nexus-server`](crates/nexus-server/) | NEXUS Server (prototipo): organización, equipos, aprobaciones M-de-N, copias cifradas, auditoría |
+| [`crates/nexus-keyshare`](crates/nexus-keyshare/) | Reparto de claves de carpeta entre equipos con HPKE (RFC 9180) |
 | [`crates/nexus-client`](crates/nexus-client/) | Cliente de NEXUS Server: peticiones firmadas por el equipo (TPM) y verificación de NEXUS TRUST |
 | [`crates/nexus-diagnostico`](crates/nexus-diagnostico/) | Herramienta de diagnóstico de equipos Windows (TPM 2.0, Windows 11, Secure Boot, BitLocker) para antes de la venta |
 | [`desktop/`](desktop/) | Prototipo navegable de la aplicación de escritorio (datos ficticios, sin cifrado real) |

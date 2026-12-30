@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 nexus-trust = { path = "../nexus-trust" }
+nexus-keyshare = { path = "../nexus-keyshare" }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio", "query"] }
 tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "net", "signal"] }
 serde = { version = "1", features = ["derive"] }

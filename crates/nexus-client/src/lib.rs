@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 pub mod desktop;
+pub mod keys;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -147,7 +148,12 @@ impl Client {
         }
     }
 
-    fn signed(&self, method: &str, path: &str, body: &[u8]) -> Result<ureq::Response, ClientError> {
+    pub(crate) fn signed(
+        &self,
+        method: &str,
+        path: &str,
+        body: &[u8],
+    ) -> Result<ureq::Response, ClientError> {
         let device = self
             .device_id
             .as_deref()

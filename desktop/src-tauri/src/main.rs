@@ -474,7 +474,8 @@ fn main() {
             server::admin_invite,
             server::admin_action,
             server::admin_approve,
-            server::trust_check
+            server::trust_check,
+            server::keys_sync
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar NEXUS CUBE");

@@ -18,6 +18,7 @@ nexus-vault-local = { path = "../../crates/nexus-vault-local" }
 nexus-tpm = { path = "../../crates/nexus-tpm" }
 nexus-diagnostico = { path = "../../crates/nexus-diagnostico" }
 nexus-client = { path = "../../crates/nexus-client" }
+nexus-keyshare = { path = "../../crates/nexus-keyshare" }
 hex = "0.4"
 zeroize = "1.8"
 

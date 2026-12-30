@@ -163,6 +163,15 @@ export const adminReal: AdminService = {
       return [];
     }
   },
+  async syncKeys() {
+    const r = await invoke<{ generadas: number; entregadas: number; esperando: number }>('keys_sync');
+    const partes = [
+      r.generadas > 0 && `${r.generadas} clave(s) de carpeta nueva(s) generada(s)`,
+      r.entregadas > 0 && `${r.entregadas} entregada(s) cifrada(s) a otros equipos`,
+      r.esperando > 0 && `${r.esperando} carpeta(s) esperando a que otro miembro te entregue su clave`,
+    ].filter(Boolean);
+    return partes.length ? `Claves de carpeta: ${partes.join('; ')}.` : null;
+  },
   async verifyTrust() {
     const r = await invoke<{ estado: 'inicial' | 'consistente'; entradas: number; antes?: number }>('trust_check');
     return r.estado === 'inicial'

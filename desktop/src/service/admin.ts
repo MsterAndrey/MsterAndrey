@@ -100,6 +100,11 @@ export interface AdminService {
   log(): Promise<AdminEvent[]>;
   /** Comprueba en este equipo que el registro NEXUS TRUST es consistente con lo visto antes (sólo con servidor). */
   verifyTrust?(): Promise<string>;
+  /**
+   * Genera y entrega las claves de carpeta pendientes (cifradas para cada equipo con HPKE; el servidor no puede
+   * abrirlas). Devuelve un resumen legible, o `null` si no había nada que hacer.
+   */
+  syncKeys?(): Promise<string | null>;
   /** Registra este equipo en un servidor con el código de invitación (sólo cuando no está conectado). */
   connect?(url: string, codigo: string): Promise<void>;
 }

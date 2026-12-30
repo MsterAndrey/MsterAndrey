@@ -21,6 +21,9 @@ pub struct ServerConfig {
     pub trust_public: String,
     /// Último checkpoint aceptado: (origen, tamaño, raíz en base64).
     pub last_checkpoint: Option<(String, u64, String)>,
+    /// Huella de la clave de cifrado (HPKE) de este equipo, para compararla por otro canal.
+    #[serde(default)]
+    pub hpke_huella: Option<String>,
 }
 
 impl ServerConfig {

@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 struct Perfil {
     client: Client,
     monitor: TrustMonitor,
+    hpke: nexus_keyshare::DeviceKeyPair,
 }
 
 type Perfiles = Arc<Mutex<HashMap<String, Perfil>>>;
@@ -137,7 +138,16 @@ fn seed(url: &str) -> HashMap<String, Perfil> {
         ("camila", camila),
     ] {
         let monitor = TrustMonitor::new(c.trust_key().unwrap(), None);
-        m.insert(n.to_owned(), Perfil { client: c, monitor });
+        let hpke = nexus_keyshare::DeviceKeyPair::generate();
+        c.register_hpke(&hpke).unwrap();
+        m.insert(
+            n.to_owned(),
+            Perfil {
+                client: c,
+                monitor,
+                hpke,
+            },
+        );
     }
     m
 }
@@ -230,6 +240,9 @@ fn dispatch(p: &mut Perfil, cmd: &str, a: &Value) -> Result<Value, String> {
                     Ok(json!({ "estado": "consistente", "antes": antes, "entradas": ahora }))
                 }
             }
+        }
+        "keys_sync" => {
+            serde_json::to_value(c.sync_folder_keys(&p.hpke).map_err(e)?).map_err(|x| x.to_string())
         }
         other => Err(format!(
             "comando «{other}» no disponible en el puente de pruebas"

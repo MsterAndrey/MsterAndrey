@@ -45,6 +45,7 @@ fn la_conexion_guardada_conserva_la_clave_fijada_y_el_ultimo_checkpoint() {
         trust_name: "nexuscube.com.co/trust/x".into(),
         trust_public: hex::encode(key.verifier().public()),
         last_checkpoint: None,
+        hpke_huella: None,
     };
     let mut m = cfg.monitor().unwrap();
     let note = key.sign(&Checkpoint {

@@ -118,8 +118,9 @@ Situación declarada por el fundador: trabaja solo, sin equipo ni presupuesto po
 | NEXUS TRUST ([`crates/nexus-trust`](../crates/nexus-trust/)): registro Merkle, checkpoints firmados, testigos | Hecho |
 | NEXUS Server ([`crates/nexus-server`](../crates/nexus-server/)): personas, equipos, aprobaciones M-de-N, copias cifradas, auditoría | Hecho (prototipo) |
 | Consola de administración conectada al servidor ([`crates/nexus-client`](../crates/nexus-client/)), llave del equipo en el TPM | Hecho (pendiente de prueba en hardware) |
-| Distribución de claves de carpeta entre equipos (HPKE) y sincronización de copias cifradas | Siguiente |
-| CIPHER AI con «Jarvis» (pendiente de recibir su diseño) | Bloqueado |
+| Reparto de claves de carpeta entre equipos con HPKE ([`crates/nexus-keyshare`](../crates/nexus-keyshare/), ADR-0013) | Hecho (prototipo) |
+| Sincronización de copias cifradas de archivos entre equipos | Pendiente |
+| CIPHER AI con «Jarvis» como modelo local (Ollama, LM Studio o llama.cpp en el propio equipo) | Siguiente |
 | Siguientes prototipos pequeños: parser de CIPHER, verificador de TRUST | Por hacer |
 
 **Lo que NO se debe hacer solo**

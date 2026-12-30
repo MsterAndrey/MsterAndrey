@@ -397,6 +397,89 @@ async fn list_devices(
     Ok(Json(json!(list)))
 }
 
+/// Equipo autenticado (sólo tras `authenticate`).
+fn device_header(h: &HeaderMap) -> String {
+    h.get("x-nexus-device")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[derive(Deserialize)]
+struct HpkeReq {
+    public_key: String,
+}
+
+async fn register_hpke(
+    State(st): State<Shared>,
+    m: Method,
+    u: Uri,
+    h: HeaderMap,
+    body: Bytes,
+) -> ApiResult {
+    authenticate(&st, &m, &u, &h, &body)?;
+    let r: HpkeReq = parse(&body)?;
+    if !nexus_keyshare::valid_public_hex(&r.public_key) {
+        return Err(ApiError::BadRequest(
+            "clave pública de cifrado inválida (X25519, hex de 32 bytes)".into(),
+        ));
+    }
+    let huella = nexus_keyshare::fingerprint(&hex::decode(&r.public_key).unwrap_or_default());
+    let device = device_header(&h);
+    let now = st.now();
+    let ((), recibo) =
+        lock(&st)?.commit(|o| o.register_hpke(now, &device, &r.public_key, &huella))?;
+    Ok(Json(json!({ "recibo": recibo, "huella": huella })))
+}
+
+async fn folder_keys(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    m: Method,
+    u: Uri,
+    h: HeaderMap,
+    body: Bytes,
+) -> ApiResult {
+    authenticate(&st, &m, &u, &h, &body)?;
+    let device = device_header(&h);
+    let s = lock(&st)?;
+    let v = s.org.keys_view(&device, &id)?;
+    Ok(Json(serde_json::to_value(v).unwrap_or(Value::Null)))
+}
+
+#[derive(Deserialize)]
+struct SobreReq {
+    suite: u16,
+    epoca: u64,
+    enc: String,
+    ct: String,
+    compromiso: String,
+}
+
+async fn put_folder_key(
+    State(st): State<Shared>,
+    Path((id, target)): Path<(String, String)>,
+    m: Method,
+    u: Uri,
+    h: HeaderMap,
+    body: Bytes,
+) -> ApiResult {
+    authenticate(&st, &m, &u, &h, &body)?;
+    let r: SobreReq = parse(&body)?;
+    let device = device_header(&h);
+    let now = st.now();
+    let sobre = crate::org::Sobre {
+        suite: r.suite,
+        epoca: r.epoca,
+        enc: r.enc,
+        ct: r.ct,
+        compromiso: r.compromiso,
+        autor: String::new(),
+    };
+    let ((), recibo) = lock(&st)?.commit(|o| o.put_sobre(now, &device, &id, &target, sobre))?;
+    Ok(Json(json!({ "recibo": recibo })))
+}
+
 async fn revoke_device(
     State(st): State<Shared>,
     Path(id): Path<String>,
@@ -788,6 +871,9 @@ pub fn router(state: Shared) -> Router {
         .route("/v1/setup/finish", post(finish_setup))
         .route("/v1/devices", get(list_devices))
         .route("/v1/devices/{id}/revoke", post(revoke_device))
+        .route("/v1/devices/me/hpke", post(register_hpke))
+        .route("/v1/folders/{id}/keys", get(folder_keys))
+        .route("/v1/folders/{id}/keys/{device}", put(put_folder_key))
         .route("/v1/folders", get(list_folders).post(create_folder))
         .route("/v1/folders/{id}/access", post(request_access))
         .route("/v1/folders/{id}/members/{person}", delete(revoke_access))

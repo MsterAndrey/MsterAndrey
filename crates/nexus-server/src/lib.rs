@@ -10,4 +10,5 @@
 pub mod api;
 pub mod auth;
 pub mod org;
+pub mod org_keys;
 pub mod store;
