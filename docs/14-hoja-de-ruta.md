@@ -115,7 +115,9 @@ Situación declarada por el fundador: trabaja solo, sin equipo ni presupuesto po
 | Motor del almacén local ([`crates/nexus-vault-local`](../crates/nexus-vault-local/)) | Hecho (claves de desarrollo; falta TPM) |
 | Almacén de claves con TPM 2.0 ([`crates/nexus-tpm`](../crates/nexus-tpm/)) y aplicación de Windows con instalador | Hecho; falta la primera prueba en un equipo real |
 | Prototipo de la consola de administración (personas, accesos, aprobaciones M-de-N) | Hecho (datos ficticios; requiere NEXUS Server) |
-| NEXUS Server: identidad de la organización, aprobaciones y sincronización cifrada | Siguiente |
+| NEXUS TRUST ([`crates/nexus-trust`](../crates/nexus-trust/)): registro Merkle, checkpoints firmados, testigos | Hecho |
+| NEXUS Server ([`crates/nexus-server`](../crates/nexus-server/)): personas, equipos, aprobaciones M-de-N, copias cifradas, auditoría | Hecho (prototipo) |
+| Conectar la consola de administración y la app al servidor; distribución de claves de carpeta (HPKE) | Siguiente |
 | Siguientes prototipos pequeños: parser de CIPHER, verificador de TRUST | Por hacer |
 
 **Lo que NO se debe hacer solo**

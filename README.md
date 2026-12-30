@@ -52,6 +52,8 @@ NEXUS CUBE es una propuesta de **infraestructura de seguridad empresarial**: ide
 |---|---|
 | [`crates/nexus-envelope`](crates/nexus-envelope/) | Prototipo Fase 1: cifrado de objetos con envoltura de claves (Rust). **No usar con datos reales** |
 | [`crates/nexus-vault-local`](crates/nexus-vault-local/) | Motor del almacén local: carpetas cifradas por cliente/caso, versiones inmutables, recuperación, registro encadenado. **Claves sólo de desarrollo** |
+| [`crates/nexus-trust`](crates/nexus-trust/) | NEXUS TRUST: registro de auditoría verificable (Merkle RFC 9162, checkpoints C2SP, testigos) |
+| [`crates/nexus-server`](crates/nexus-server/) | NEXUS Server (prototipo): organización, equipos, aprobaciones M-de-N, copias cifradas, auditoría |
 | [`crates/nexus-diagnostico`](crates/nexus-diagnostico/) | Herramienta de diagnóstico de equipos Windows (TPM 2.0, Windows 11, Secure Boot, BitLocker) para antes de la venta |
 | [`desktop/`](desktop/) | Prototipo navegable de la aplicación de escritorio (datos ficticios, sin cifrado real) |
 | [`web/`](web/) | Sitio de presentación y demostración de CIPHER AI |
