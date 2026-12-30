@@ -217,6 +217,9 @@ async fn flujo_completo_de_la_firma() {
     let (andres_id, andres) = env
         .onboard(&laura, "Andrés R.", "Asociado", json!([]), 22)
         .await;
+    let (_sofia_id, _sofia) = env
+        .onboard(&laura, "Sofía L.", "Asistente", json!(["custodio"]), 23)
+        .await;
     assert_eq!(
         env.call(&laura, "POST", "/v1/setup/finish", Value::Null)
             .await

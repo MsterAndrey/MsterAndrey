@@ -44,8 +44,8 @@ Todas las preguntas de las rondas 1–4 están respondidas. Siguen abiertas las 
 
 | # | Pregunta | Recomendación |
 |---|---|---|
-| P-E1 | ¿Cada empresa debe tener **al menos tres custodios**? Con dos, no se puede dar de baja a nadie, porque la baja exige dos custodios distintos de quien la solicita y de la persona afectada | Sí: mínimo tres custodios por empresa (por ejemplo, dos socios y una persona de confianza) |
-| P-E2 | Para CIPHER AI con un modelo real: ¿qué proveedor y quién paga la clave de API? | Decidir antes de integrar; los datos de clientes nunca se envían sin minimización |
+| P-E1 | **Decidido (dic. 2026): mínimo tres custodios.** ¿Cada empresa debe tener **al menos tres custodios**? Con dos, no se puede dar de baja a nadie, porque la baja exige dos custodios distintos de quien la solicita y de la persona afectada | Sí: mínimo tres custodios por empresa (por ejemplo, dos socios y una persona de confianza) |
+| P-E2 | Para CIPHER AI con un modelo real: ¿qué proveedor y quién paga la clave de API? → El fundador indica usar **«Jarvis»**, un diseño previo que no está en este repositorio. **Pendiente:** compartir su diseño o su repositorio | Decidir antes de integrar; los datos de clientes nunca se envían sin minimización |
 
 ## Preguntas de la ronda 2
 

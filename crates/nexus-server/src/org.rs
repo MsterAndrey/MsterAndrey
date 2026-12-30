@@ -11,6 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+/// Custodios activos mínimos para cerrar la configuración inicial (decisión P-E1: con dos no se podría dar de baja a nadie).
+pub const MIN_CUSTODIOS: usize = 3;
+
 /// Validez de una solicitud: 24 horas.
 pub const APPROVAL_TTL: u64 = 24 * 60 * 60;
 
@@ -423,7 +426,7 @@ impl Org {
         ))
     }
 
-    /// Cierra la configuración inicial. Exige al menos dos custodios activos. Irreversible.
+    /// Cierra la configuración inicial. Exige al menos [`MIN_CUSTODIOS`] custodios activos. Irreversible.
     ///
     /// # Errors
     /// Sin función de administración o con menos de dos custodios.
@@ -434,8 +437,10 @@ impl Org {
                 "la configuración inicial ya estaba cerrada",
             ));
         }
-        if self.active_with(Funcion::Custodio, &[]).len() < 2 {
-            return Err(OrgError::Conflicto("Se necesitan al menos dos custodios activos antes de cerrar la configuración inicial.".into()));
+        if self.active_with(Funcion::Custodio, &[]).len() < MIN_CUSTODIOS {
+            return Err(OrgError::Conflicto(format!(
+                "Se necesitan al menos {MIN_CUSTODIOS} custodios activos antes de cerrar la configuración inicial."
+            )));
         }
         self.configuracion_inicial = false;
         Ok((
