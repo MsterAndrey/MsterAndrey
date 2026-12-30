@@ -1,0 +1,23 @@
+[package]
+name = "nexus-client"
+version = "0.1.0"
+description = "Cliente de NEXUS Server: peticiones firmadas por el equipo y verificación continua de NEXUS TRUST (el cliente como testigo). Prototipo."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+nexus-trust = { path = "../nexus-trust" }
+ureq = { version = "=2.12.1", default-features = false, features = ["tls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+hex = "0.4"
+base64 = "=0.22.1"
+getrandom = "0.2"
+p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa", "std"] }
+
+[dev-dependencies]
+nexus-server = { path = "../nexus-server" }
+tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "net"] }
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio"] }
