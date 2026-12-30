@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { ActivityEvent, Compartment, DeviceStatus, FileVersion, NexusService } from './types';
+import type { ActivityEvent, AiStatus, Compartment, DeviceStatus, FileVersion, NexusService, RestorePlan } from './types';
 
 /**
  * Servicio REAL: llama a los comandos de Rust de la aplicación (desktop/src-tauri).
@@ -18,7 +18,24 @@ const tamano = (b: number) =>
 
 const toCompartment = (c: CompartmentDto): Compartment => ({ ...c, estado: 'protegida' });
 
-const noAi = () => Promise.reject(new Error('CIPHER AI todavía no está integrado en la versión instalable.'));
+type PropuestaDto = { carpeta_id: string; carpeta: string; momento: number; momento_texto: string; explicacion: string; resumen: string };
+
+const noAi = () => Promise.reject(new Error('En la versión instalable, la restauración propuesta por CIPHER AI se ejecuta con restoreAt (Windows Hello en el motor).'));
+
+/** CIPHER AI con el modelo local: el motor valida la propuesta y compone el resumen que se confirma. */
+async function proposeRestore(peticion: string): Promise<RestorePlan> {
+  const p = await invoke<PropuestaDto>('ai_propose', { peticion, offsetMin: -new Date().getTimezoneOffset() });
+  return {
+    compartmentId: p.carpeta_id,
+    compartimento: p.carpeta,
+    puntoEnElTiempo: p.momento_texto,
+    archivos: [],
+    destino: 'Una carpeta nueva con lo recuperado (las versiones actuales no se tocan)',
+    resumen: p.resumen,
+    at: p.momento,
+    explicacion: p.explicacion,
+  };
+}
 
 export const realService: NexusService = {
   modo: 'real',
@@ -45,7 +62,9 @@ export const realService: NexusService = {
     return { restaurados: r.restaurados, noPresentes: r.no_presentes, carpeta: r.carpeta, ubicacion: r.ubicacion };
   },
   reveal: (ubicacion) => invoke('reveal', { path: ubicacion }),
-  proposeRestore: noAi,
+  aiStatus: () => invoke<AiStatus>('ai_status'),
+  configureAi: async (nombre, endpoint, modelo) => (await invoke<{ modelos: string[] }>('ai_configure', { nombre, endpoint, modelo })).modelos,
+  proposeRestore,
   prepareRestore: noAi,
   confirmWithWindowsHello: noAi,
 };

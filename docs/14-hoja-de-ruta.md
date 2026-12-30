@@ -120,7 +120,9 @@ Situación declarada por el fundador: trabaja solo, sin equipo ni presupuesto po
 | Consola de administración conectada al servidor ([`crates/nexus-client`](../crates/nexus-client/)), llave del equipo en el TPM | Hecho (pendiente de prueba en hardware) |
 | Reparto de claves de carpeta entre equipos con HPKE ([`crates/nexus-keyshare`](../crates/nexus-keyshare/), ADR-0013) | Hecho (prototipo) |
 | Sincronización de copias cifradas de archivos entre equipos | Pendiente |
-| CIPHER AI con «Jarvis» como modelo local (Ollama, LM Studio o llama.cpp en el propio equipo) | Siguiente |
+| CIPHER AI con «Jarvis» como modelo local ([`crates/nexus-cipher-ai`](../crates/nexus-cipher-ai/)): propone recuperaciones, nunca ejecuta | Hecho (falta probar con el Jarvis real) |
+| Lenguaje CIPHER (subconjunto de políticas) | Siguiente |
+| SENTINEL básico | Pendiente |
 | Siguientes prototipos pequeños: parser de CIPHER, verificador de TRUST | Por hacer |
 
 **Lo que NO se debe hacer solo**

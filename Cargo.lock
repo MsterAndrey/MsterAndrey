@@ -963,6 +963,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexus-cipher-ai"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "serde",
+ "serde_json",
+ "tokio",
+ "ureq",
+]
+
+[[package]]
 name = "nexus-client"
 version = "0.1.0"
 dependencies = [
@@ -970,6 +981,7 @@ dependencies = [
  "base64",
  "getrandom 0.2.17",
  "hex",
+ "nexus-cipher-ai",
  "nexus-keyshare",
  "nexus-server",
  "nexus-trust",

@@ -7,6 +7,7 @@
 //! - Las claves de carpeta se protegen con el TPM 2.0 (sin alternativa en archivo).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai;
 mod server;
 
 use std::collections::HashMap;
@@ -22,7 +23,7 @@ use tauri_plugin_dialog::DialogExt;
 /// Tamaño máximo por archivo en esta versión (cifrado en memoria).
 const MAX_FILE: u64 = 256 * 1024 * 1024;
 
-struct AppState {
+pub(crate) struct AppState {
     vault: Mutex<Option<Vault<TpmKeyStore>>>,
 }
 
@@ -119,7 +120,7 @@ fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path().app_local_data_dir().map_err(|e| e.to_string())
 }
 
-fn with_vault<T>(
+pub(crate) fn with_vault<T>(
     state: &State<'_, AppState>,
     f: impl FnOnce(&Vault<TpmKeyStore>) -> Result<T, VaultError>,
 ) -> Result<T, String> {
@@ -475,7 +476,10 @@ fn main() {
             server::admin_action,
             server::admin_approve,
             server::trust_check,
-            server::keys_sync
+            server::keys_sync,
+            ai::ai_status,
+            ai::ai_configure,
+            ai::ai_propose
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar NEXUS CUBE");

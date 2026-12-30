@@ -2291,6 +2291,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
+name = "nexus-cipher-ai"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "nexus-client"
 version = "0.1.0"
 dependencies = [
@@ -2311,6 +2320,7 @@ name = "nexus-cube-desktop"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "nexus-cipher-ai",
  "nexus-client",
  "nexus-diagnostico",
  "nexus-keyshare",

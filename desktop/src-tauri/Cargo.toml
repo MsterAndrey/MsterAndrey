@@ -19,6 +19,7 @@ nexus-tpm = { path = "../../crates/nexus-tpm" }
 nexus-diagnostico = { path = "../../crates/nexus-diagnostico" }
 nexus-client = { path = "../../crates/nexus-client" }
 nexus-keyshare = { path = "../../crates/nexus-keyshare" }
+nexus-cipher-ai = { path = "../../crates/nexus-cipher-ai" }
 hex = "0.4"
 zeroize = "1.8"
 

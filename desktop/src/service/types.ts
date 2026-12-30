@@ -65,6 +65,17 @@ export interface RestorePlan {
   destino: string;
   /** Qué se ejecutará, en lenguaje claro. Es lo que la persona firma con Windows Hello. */
   resumen: string;
+  /** Momento a restaurar (segundos Unix). Sólo en la versión real, validado por el motor. */
+  at?: number;
+  /** Explicación del modelo (orientativa; no se ejecuta nada de lo que diga). */
+  explicacion?: string;
+}
+
+export interface AiStatus {
+  configurado: boolean;
+  nombre?: string;
+  endpoint?: string;
+  modelo?: string;
 }
 
 export interface PendingAction {
@@ -100,7 +111,11 @@ export interface NexusService {
   restoreAt(compartmentId: string, at: Date, etiqueta: string): Promise<RestoreResult>;
   /** Abre en el Explorador la carpeta con lo recuperado (sólo versión real). */
   reveal?(ubicacion: string): Promise<void>;
-  /** Única operación disponible para CIPHER AI (sólo en la demostración por ahora). No modifica nada. */
+  /** Estado del modelo local de CIPHER AI («Jarvis»). Sólo en la versión real. */
+  aiStatus?(): Promise<AiStatus>;
+  /** Conecta CIPHER AI con un modelo que se ejecuta en este equipo. Devuelve los modelos disponibles. */
+  configureAi?(nombre: string, endpoint: string, modelo: string): Promise<string[]>;
+  /** Única operación disponible para CIPHER AI. Propone; no modifica nada. */
   proposeRestore(peticion: string): Promise<RestorePlan>;
   prepareRestore(plan: RestorePlan): Promise<PendingAction>;
   confirmWithWindowsHello(action: PendingAction): Promise<RestoreResult>;

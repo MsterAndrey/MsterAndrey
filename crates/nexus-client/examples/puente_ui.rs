@@ -171,7 +171,50 @@ fn dispatch(p: &mut Perfil, cmd: &str, a: &Value) -> Result<Value, String> {
             Ok(json!({ "usuario": me["nombre"], "organizacion": me["organizacion"] }))
         }
         "lock" => Ok(Value::Null),
-        "list_compartments" | "activity" => Ok(json!([])),
+        "activity" => Ok(json!([])),
+        "list_compartments" => Ok(json!([
+            { "id": "c-andina", "tipo": "cliente", "nombre": "Constructora Andina", "archivos": 12 },
+            { "id": "c-114", "tipo": "caso", "nombre": "Caso 2026-114", "archivos": 4 },
+        ])),
+        "ai_status" => Ok(
+            json!({ "configurado": true, "nombre": "Jarvis", "endpoint": modelo_url(), "modelo": "jarvis" }),
+        ),
+        "ai_propose" => {
+            let m = nexus_cipher_ai::LocalModel {
+                nombre: "Jarvis".into(),
+                endpoint: modelo_url(),
+                modelo: "jarvis".into(),
+            };
+            let carpetas = vec![
+                nexus_cipher_ai::CarpetaVisible {
+                    id: "c-andina".into(),
+                    nombre: "Constructora Andina".into(),
+                },
+                nexus_cipher_ai::CarpetaVisible {
+                    id: "c-114".into(),
+                    nombre: "Caso 2026-114".into(),
+                },
+            ];
+            let ahora = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            let off = a["offsetMin"].as_i64().unwrap_or(-300) as i32;
+            let p = m
+                .proponer(&s("peticion"), &carpetas, ahora, off)
+                .map_err(|x| x.to_string())?;
+            serde_json::to_value(p).map_err(|x| x.to_string())
+        }
+        "restore_at" => {
+            eprintln!(
+                "[Windows Hello simulado] restaurar {} al instante {}",
+                s("id"),
+                a["at"]
+            );
+            Ok(
+                json!({ "restaurados": 4, "no_presentes": 0, "carpeta": "Recuperado con Jarvis", "ubicacion": "C:/NexusCube/Recuperado" }),
+            )
+        }
         "device_status" => Ok(
             json!({ "equipo": "PUENTE-DE-PRUEBAS", "windows": "No aplica (navegador de pruebas)", "ultimaSincronizacion": "—", "modoSinConexionHasta": null, "checks": [] }),
         ),
@@ -271,7 +314,44 @@ async fn invoke(
     })
 }
 
+/// Modelo local simulado (interfaz de Ollama/LM Studio): propone «ayer a las 18:00» para la carpeta mencionada.
+static MODELO: Mutex<Option<String>> = Mutex::new(None);
+
+fn modelo_url() -> String {
+    MODELO.lock().unwrap().clone().unwrap_or_default()
+}
+
+fn start_fake_model() {
+    let (tx, rx) = std::sync::mpsc::channel::<SocketAddr>();
+    std::thread::spawn(move || {
+        tokio::runtime::Runtime::new().unwrap().block_on(async move {
+            let app = Router::new()
+                .route("/v1/models", axum::routing::get(|| async { axum::Json(json!({ "data": [{ "id": "jarvis" }] })) }))
+                .route(
+                    "/v1/chat/completions",
+                    post(|body: Bytes| async move {
+                        let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                        let peticion = v["messages"][1]["content"].as_str().unwrap_or_default().rsplit("Petición de la persona:").next().unwrap_or_default().to_lowercase();
+                        let ahora = v["messages"][1]["content"].as_str().unwrap_or_default().split("\"ahora\":\"").nth(1).unwrap_or("").chars().take(25).collect::<String>();
+                        let carpeta = if peticion.contains("andina") { "c-andina" } else { "c-114" };
+                        // Ayer a las 18:00 en la zona de «ahora».
+                        let fecha = &ahora[..10];
+                        let zona = &ahora[19..];
+                        let ayer = { let d: u32 = fecha[8..10].parse().unwrap_or(2); format!("{}{:02}", &fecha[..8], d.saturating_sub(1).max(1)) };
+                        let contenido = json!({ "carpeta_id": carpeta, "momento": format!("{ayer}T18:00:00{zona}"), "explicacion": "Entiendo que quieres la carpeta como estaba ayer a las 6 de la tarde." }).to_string();
+                        axum::Json(json!({ "choices": [{ "message": { "content": contenido } }] }))
+                    }),
+                );
+            let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            tx.send(l.local_addr().unwrap()).unwrap();
+            axum::serve(l, app).await.unwrap();
+        });
+    });
+    *MODELO.lock().unwrap() = Some(format!("http://{}/v1", rx.recv().unwrap()));
+}
+
 fn main() {
+    start_fake_model();
     let port: u16 = std::env::args()
         .nth(1)
         .and_then(|p| p.parse().ok())

@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import type { NexusService, PendingAction, RestorePlan, RestoreResult } from '../service/types';
+import { useEffect, useState, type FormEvent } from 'react';
+import type { AiStatus, NexusService, PendingAction, RestorePlan, RestoreResult } from '../service/types';
 import { CipherCore } from '../components/CipherCore/CipherCore';
 import { HelloDialog } from '../components/HelloDialog';
 import { Icon } from '../components/Icon';
@@ -20,13 +20,72 @@ type Phase =
 type Props = { service: NexusService; initial?: string; compartments: Compartment[]; initialId?: string };
 
 export function Recovery(props: Props) {
+  const [ai, setAi] = useState<AiStatus | null>(props.service.modo === 'real' ? null : { configurado: true, nombre: 'CIPHER AI' });
+  const [manual, setManual] = useState(false);
+  useEffect(() => {
+    if (props.service.modo === 'real') props.service.aiStatus?.().then(setAi).catch(() => setAi({ configurado: false }));
+  }, [props.service]);
   if (props.service.modo === 'real') {
-    return <RestoreForm service={props.service} compartments={props.compartments} initialId={props.initialId} />;
+    if (ai === null) return null;
+    if (!ai.configurado || manual) {
+      return (
+        <>
+          <RestoreForm service={props.service} compartments={props.compartments} initialId={props.initialId} />
+          {!ai.configurado && <AiSetup service={props.service} onReady={setAi} />}
+          {ai.configurado && <div className={s.page}><button type="button" className="btn btn-secondary" onClick={() => setManual(false)}>Volver a CIPHER AI</button></div>}
+        </>
+      );
+    }
+    return <AiRecovery service={props.service} initial={props.initial} nombre={ai.nombre ?? 'CIPHER AI'} onManual={() => setManual(true)} />;
   }
-  return <AiRecovery service={props.service} initial={props.initial} />;
+  return <AiRecovery service={props.service} initial={props.initial} nombre="CIPHER AI" />;
 }
 
-function AiRecovery({ service, initial }: { service: NexusService; initial?: string }) {
+function AiSetup({ service, onReady }: { service: NexusService; onReady: (s: AiStatus) => void }) {
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const d = new FormData(e.currentTarget);
+    const nombre = String(d.get('nombre')).trim();
+    const endpoint = String(d.get('endpoint')).trim();
+    const modelo = String(d.get('modelo')).trim();
+    setBusy(true);
+    setErr(null);
+    try {
+      await service.configureAi!(nombre, endpoint, modelo);
+      onReady({ configurado: true, nombre, endpoint, modelo });
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : String(x));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={s.page}>
+      <form className={`panel ${s.form}`} onSubmit={(e) => void submit(e)} aria-label="Conectar CIPHER AI con un modelo local">
+        <h2>Conectar CIPHER AI con tu modelo local</h2>
+        <p className={s.note}>
+          CIPHER AI sólo usa modelos que se ejecutan en este mismo equipo (por ejemplo, con Ollama o LM Studio), para que
+          ningún dato salga a internet. El modelo sólo ve los nombres de tus carpetas; nunca el contenido ni las llaves.
+        </p>
+        <label htmlFor="ai-nombre">Nombre<input id="ai-nombre" name="nombre" defaultValue="Jarvis" required maxLength={40} /></label>
+        <label htmlFor="ai-endpoint">Dirección del modelo local
+          <input id="ai-endpoint" name="endpoint" defaultValue="http://127.0.0.1:11434/v1" required maxLength={120} spellCheck={false} />
+        </label>
+        <label htmlFor="ai-modelo">Modelo<input id="ai-modelo" name="modelo" defaultValue="jarvis" required maxLength={120} spellCheck={false} /></label>
+        {err && <p className={s.error} role="alert">{err}</p>}
+        <div className={s.detailActions}>
+          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Comprobando…' : 'Conectar'}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function AiRecovery({ service, initial, nombre, onManual }: { service: NexusService; initial?: string; nombre: string; onManual?: () => void }) {
+  const real = service.modo === 'real';
+  const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>({ k: 'idle' });
   const [pregunta, setPregunta] = useState<string | null>(null);
   const [draft, setDraft] = useState(initial ?? '');
@@ -36,12 +95,22 @@ function AiRecovery({ service, initial }: { service: NexusService; initial?: str
     if (!q || phase.k === 'thinking') return;
     setPregunta(q);
     setDraft('');
-    for (let i = 0; i < STEPS.length; i++) {
-      setPhase({ k: 'thinking', step: i });
-      await new Promise((r) => setTimeout(r, 650));
+    setError(null);
+    if (real) {
+      setPhase({ k: 'thinking', step: 0 });
+    } else {
+      for (let i = 0; i < STEPS.length; i++) {
+        setPhase({ k: 'thinking', step: i });
+        await new Promise((r) => setTimeout(r, 650));
+      }
     }
-    const plan = await service.proposeRestore(q);
-    setPhase({ k: 'plan', plan });
+    try {
+      const plan = await service.proposeRestore(q);
+      setPhase({ k: 'plan', plan });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setPhase({ k: 'idle' });
+    }
   };
 
   const onSubmit = (e: FormEvent) => {
@@ -50,6 +119,18 @@ function AiRecovery({ service, initial }: { service: NexusService; initial?: str
   };
 
   const confirm = async (plan: RestorePlan) => {
+    if (real && plan.at !== undefined) {
+      // Windows Hello lo pide el motor con el resumen; la IA no interviene en la ejecución.
+      setPhase({ k: 'restoring', plan });
+      try {
+        const result = await service.restoreAt(plan.compartmentId, new Date(plan.at * 1000), `Recuperado con ${nombre}`);
+        setPhase({ k: 'done', plan, result });
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+        setPhase({ k: 'plan', plan });
+      }
+      return;
+    }
     const action = await service.prepareRestore(plan);
     setPhase({ k: 'confirming', plan, action });
   };
@@ -70,9 +151,10 @@ function AiRecovery({ service, initial }: { service: NexusService; initial?: str
           <div className={s.aiHead}>
             <CipherCore size={36} state={phase.k === 'thinking' || phase.k === 'restoring' ? 'processing' : 'idle'} />
             <div>
-              <h2>CIPHER AI</h2>
-              <small>Respuestas de ejemplo · datos ficticios</small>
+              <h2>{real ? `CIPHER AI · ${nombre}` : 'CIPHER AI'}</h2>
+              <small>{real ? 'Modelo local en este equipo · propone, no ejecuta' : 'Respuestas de ejemplo · datos ficticios'}</small>
             </div>
+            {onManual && <button type="button" className="btn btn-secondary" onClick={onManual}>Elegir a mano</button>}
           </div>
 
           {!pregunta && (
@@ -92,12 +174,13 @@ function AiRecovery({ service, initial }: { service: NexusService; initial?: str
           {pregunta && <p className={s.bubbleUser}>{pregunta}</p>}
 
           {phase.k === 'thinking' && (
-            <p className={s.status} role="status"><CipherCore size={20} state="processing" />{STEPS[phase.step]}</p>
+            <p className={s.status} role="status"><CipherCore size={20} state="processing" />{real ? `${nombre} está analizando la petición en este equipo…` : STEPS[phase.step]}</p>
           )}
+          {error && <p className={s.error} role="alert">{error}</p>}
 
           {plan && (
             <div className={s.bubbleAi}>
-              <p>Encontré lo que buscas. Este es el plan; nada cambiará hasta que lo confirmes:</p>
+              <p>{plan.explicacion ? plan.explicacion : 'Encontré lo que buscas.'} Este es el plan; nada cambiará hasta que lo confirmes:</p>
               <div className={s.plan}>
                 <div className={s.planHead}>
                   <span className="eyebrow">Plan de recuperación</span>
@@ -108,6 +191,7 @@ function AiRecovery({ service, initial }: { service: NexusService; initial?: str
                   <span><b>Estado al:</b> {plan.puntoEnElTiempo}</span>
                   <span><b>Destino:</b> {plan.destino}</span>
                 </div>
+                {real && <p className={s.note}><b>Se confirmará:</b> {plan.resumen}</p>}
                 <ul className={s.planList}>
                   {plan.archivos.map((f) => (
                     <li key={f.nombre}><Icon name="file" size={16} /><span>{f.nombre}<small>{f.cambio}</small></span></li>
@@ -130,7 +214,15 @@ function AiRecovery({ service, initial }: { service: NexusService; initial?: str
                   <Icon name="check" size={20} />
                   <div>
                     <b>{phase.result.restaurados} archivos recuperados en «{phase.result.carpeta}».</b>
-                    <p>Las versiones actuales no se modificaron. La operación quedó registrada en NEXUS TRUST (recibo <span className="mono">#{phase.result.recibo}</span>).</p>
+                    {phase.result.ubicacion && service.reveal && (
+                      <button type="button" className="btn btn-secondary" onClick={() => void service.reveal!(phase.result.ubicacion!)}>Abrir la carpeta</button>
+                    )}
+                    <p>
+                      Las versiones actuales no se modificaron.{' '}
+                      {phase.result.recibo !== undefined
+                        ? <>La operación quedó registrada en NEXUS TRUST (recibo <span className="mono">#{phase.result.recibo}</span>).</>
+                        : 'La operación quedó en el registro de auditoría de este equipo.'}
+                    </p>
                   </div>
                 </div>
               )}
