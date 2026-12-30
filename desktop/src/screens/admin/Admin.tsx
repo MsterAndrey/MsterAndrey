@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import type { AdminEvent, AdminService, ApprovalRequest, Cargo, Device, FolderAccess, Funcion, Person } from '../../service/admin';
+import type { AdminEvent, AdminService, ApprovalRequest, Cargo, Device, FolderAccess, Funcion, Me, Person } from '../../service/admin';
 import { HelloDialog } from '../../components/HelloDialog';
 import { Icon } from '../../components/Icon';
 import s from '../screens.module.css';
@@ -34,12 +34,15 @@ const FUNCIONES: Record<Funcion, { titulo: string; puede: string; noPuede: strin
   },
 };
 
-const ESTADO_PERSONA = { activo: 'chip-ok', suspendido: 'chip-bloqueante', invitado: 'chip-info' } as const;
-const TIPO = { acceso: 'Acceso', exportacion: 'Exportación', baja: 'Baja' } as const;
+/** Evita «S.A.S..» al terminar una frase con un nombre que ya acaba en punto. */
+const sinPunto = (t: string) => t.replace(/\.+$/, '');
 
-export function Admin({ service }: { service: AdminService }) {
+const ESTADO_PERSONA = { activo: 'chip-ok', suspendido: 'chip-bloqueante', invitado: 'chip-info', baja: 'chip-bloqueante' } as const;
+const TIPO = { acceso: 'Acceso', exportacion: 'Exportación', baja: 'Baja', reactivar: 'Reactivación', funciones: 'Funciones' } as const;
+
+export function Admin({ service, onConnected }: { service: AdminService; onConnected?: () => void }) {
   const [tab, setTab] = useState<Tab>('personas');
-  const [me, setMe] = useState<{ id: string; nombre: string; funciones: Funcion[] } | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
   const [folders, setFolders] = useState<FolderAccess[]>([]);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
@@ -72,16 +75,22 @@ export function Admin({ service }: { service: AdminService }) {
     }
   };
 
+  const approve = async (r: ApprovalRequest) => {
+    await act(async () => {
+      const res = await service.approve(r.id);
+      return res.estado === 'aprobada' ? 'Solicitud aprobada y ejecutada.' : `Aprobación registrada (${res.aprobaciones.length} de ${res.requeridas}).`;
+    });
+  };
+
   if (!service.disponible) {
     return (
       <div className={s.page}>
-        <header className={s.head}><div><h1>Administración</h1></div></header>
-        <div className={`panel ${s.section}`}>
-          <p className={s.rowText}>
-            La administración de personas y accesos de la organización necesita el servidor de NEXUS CUBE, que todavía no existe.
-            En esta versión cada equipo funciona de forma local. Puedes ver cómo será la consola en el prototipo navegable.
-          </p>
-        </div>
+        <header className={s.head}><div><h1>Administración</h1><p>Este equipo aún no está conectado al servidor de NEXUS CUBE de tu organización.</p></div></header>
+        {service.connect ? <ConnectForm connect={service.connect} onConnected={onConnected} /> : (
+          <div className={`panel ${s.section}`}>
+            <p className={s.rowText}>La administración de personas y accesos necesita el servidor de NEXUS CUBE de la organización.</p>
+          </div>
+        )}
       </div>
     );
   }
@@ -93,7 +102,7 @@ export function Admin({ service }: { service: AdminService }) {
       <header className={s.head}>
         <div>
           <h1>Administración</h1>
-          <p>Personas y accesos de Bufete Demo S.A.S. Administrar no da acceso al contenido de las carpetas, y nadie aprueba sus propias solicitudes.</p>
+          <p>Personas y accesos de {sinPunto(me?.organizacion ?? 'la organización')}. Administrar no da acceso al contenido de las carpetas, y nadie aprueba sus propias solicitudes.</p>
         </div>
         {me && (
           <span className={a.me}>
@@ -115,7 +124,12 @@ export function Admin({ service }: { service: AdminService }) {
 
       {tab === 'personas' && (
         <>
-          <InviteForm onInvite={(n, c, cargo) => act(async () => { await service.invite(n, c, cargo); return `Invitación enviada a ${n}. No tendrá acceso a ninguna carpeta hasta que se apruebe.`; })} />
+          <InviteForm onInvite={(n, c, cargo) => act(async () => {
+            const r = await service.invite(n, c, cargo);
+            return r.codigo
+              ? `Invitación creada para ${sinPunto(n)}. Código de un solo uso: ${r.codigo} — entrégalo en persona o por teléfono, nunca por el mismo correo. No se volverá a mostrar.`
+              : `Invitación enviada a ${sinPunto(n)}. No tendrá acceso a ninguna carpeta hasta que se apruebe.`;
+          })} />
           <section className={`panel ${s.section}`} aria-label="Personas">
             <div className={s.tableWrap}>
               <table className={s.table}>
@@ -202,7 +216,7 @@ export function Admin({ service }: { service: AdminService }) {
                 </div>
                 {r.estado === 'pendiente' && (
                   <div className={s.detailActions}>
-                    {puede && <button type="button" className="btn btn-primary" onClick={() => setHelloFor(r)}><Icon name="hello" size={16} />Aprobar con Windows Hello</button>}
+                    {puede && <button type="button" className="btn btn-primary" onClick={() => (service.helloNativo ? void approve(r) : setHelloFor(r))}><Icon name="hello" size={16} />Aprobar con Windows Hello</button>}
                     {puede && <button type="button" className="btn btn-secondary" onClick={() => void act(async () => { await service.reject(r.id); return 'Solicitud rechazada.'; })}>Rechazar</button>}
                     {!puede && (
                       <p className={a.muted}>
@@ -265,6 +279,13 @@ export function Admin({ service }: { service: AdminService }) {
 
       {tab === 'registro' && (
         <section className={`panel ${s.section}`} aria-label="Registro de administración">
+          {service.verifyTrust && (
+            <div className={s.detailActions}>
+              <button type="button" className="btn btn-secondary" onClick={() => void act(service.verifyTrust!)}>
+                <Icon name="tree" size={16} />Verificar el registro desde este equipo
+              </button>
+            </div>
+          )}
           <ul className={s.events}>
             {log.map((e) => (
               <li key={e.id} className={s.event}>
@@ -285,10 +306,7 @@ export function Admin({ service }: { service: AdminService }) {
           onConfirm={async () => {
             const r = helloFor;
             setHelloFor(null);
-            await act(async () => {
-              const res = await service.approve(r.id);
-              return res.estado === 'aprobada' ? 'Solicitud aprobada y ejecutada.' : `Aprobación registrada (${res.aprobaciones.length} de ${res.requeridas}).`;
-            });
+            await approve(r);
           }}
         />
       )}
@@ -337,6 +355,43 @@ function GrantForm({ id, candidates, onRequest }: { id: string; candidates: Pers
         {candidates.map((p) => <option key={p.id} value={p.id}>{p.nombre} ({p.cargo})</option>)}
       </select>
       <button type="submit" className="btn btn-secondary" disabled={!sel}>Solicitar</button>
+    </form>
+  );
+}
+
+function ConnectForm({ connect, onConnected }: { connect: (url: string, codigo: string) => Promise<void>; onConnected?: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const d = new FormData(e.currentTarget);
+    setBusy(true);
+    setErr(null);
+    try {
+      await connect(String(d.get('url')).trim(), String(d.get('codigo')).trim());
+      onConnected?.();
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : String(x));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className={`panel ${s.form}`} onSubmit={(e) => void submit(e)} aria-label="Conectar este equipo">
+      <label htmlFor="srv-url">Dirección del servidor
+        <input id="srv-url" name="url" required placeholder="https://nexus.tu-empresa.com.co" maxLength={200} autoComplete="off" />
+      </label>
+      <label htmlFor="srv-codigo">Código de invitación
+        <input id="srv-codigo" name="codigo" required maxLength={80} autoComplete="off" spellCheck={false} />
+      </label>
+      <p className={s.note}>
+        Se creará una llave para este equipo dentro del TPM; nunca sale de él. El código de invitación sólo sirve una vez
+        y te lo entrega en persona quien administra tu organización.
+      </p>
+      {err && <p className={s.error} role="alert">{err}</p>}
+      <div className={s.detailActions}>
+        <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Conectando…' : 'Conectar este equipo'}</button>
+      </div>
     </form>
   );
 }

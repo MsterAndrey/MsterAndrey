@@ -255,6 +255,22 @@ async fn flujo_completo_de_la_firma() {
             .0,
         StatusCode::FORBIDDEN
     );
+    // Ricardo no es miembro de la carpeta, pero la solicitud le dice qué aprueba (y nada más).
+    let (_, lista) = env
+        .call(&ricardo, "GET", "/v1/approvals", Value::Null)
+        .await;
+    let sol = lista
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["id"] == approval.as_str())
+        .unwrap();
+    assert_eq!(sol["nombres"][&folder], "Caso 2026-114");
+    let (_, carpetas) = env.call(&ricardo, "GET", "/v1/folders", Value::Null).await;
+    assert!(
+        carpetas.as_array().unwrap().is_empty(),
+        "no ve la lista de carpetas"
+    );
 
     // Laura no puede autoaprobar; Ricardo sí aprueba.
     assert_eq!(

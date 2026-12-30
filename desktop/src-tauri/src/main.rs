@@ -7,6 +7,8 @@
 //! - Las claves de carpeta se protegen con el TPM 2.0 (sin alternativa en archivo).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod server;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -99,10 +101,12 @@ fn hwnd_of(_: &WebviewWindow) -> Result<isize, String> {
 /// Pide Windows Hello sobre la ventana de la aplicación, en un hilo de fondo.
 async fn require_hello(window: &WebviewWindow, message: String) -> Result<(), String> {
     let hwnd = hwnd_of(window)?;
-    let r = tauri::async_runtime::spawn_blocking(move || nexus_tpm::windows_hello_for_window(hwnd, &message))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(e2s)?;
+    let r = tauri::async_runtime::spawn_blocking(move || {
+        nexus_tpm::windows_hello_for_window(hwnd, &message)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(e2s)?;
     match r {
         HelloResult::Verified => Ok(()),
         HelloResult::Canceled => Err("Verificación cancelada.".into()),
@@ -115,33 +119,59 @@ fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path().app_local_data_dir().map_err(|e| e.to_string())
 }
 
-fn with_vault<T>(state: &State<'_, AppState>, f: impl FnOnce(&Vault<TpmKeyStore>) -> Result<T, VaultError>) -> Result<T, String> {
-    let guard = state.vault.lock().map_err(|_| "estado interno no disponible".to_string())?;
-    let v = guard.as_ref().ok_or_else(|| "NEXUS CUBE está bloqueado".to_string())?;
+fn with_vault<T>(
+    state: &State<'_, AppState>,
+    f: impl FnOnce(&Vault<TpmKeyStore>) -> Result<T, VaultError>,
+) -> Result<T, String> {
+    let guard = state
+        .vault
+        .lock()
+        .map_err(|_| "estado interno no disponible".to_string())?;
+    let v = guard
+        .as_ref()
+        .ok_or_else(|| "NEXUS CUBE está bloqueado".to_string())?;
     f(v).map_err(e2s)
 }
 
 #[tauri::command]
-async fn unlock(app: tauri::AppHandle, window: WebviewWindow, state: State<'_, AppState>) -> Result<Session, String> {
+async fn unlock(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<Session, String> {
     require_hello(&window, "Desbloquear NEXUS CUBE en este equipo".into()).await?;
     let dir = data_dir(&app)?;
     let usuario = std::env::var("USERNAME").unwrap_or_else(|_| "Usuario".into());
     let actor = usuario.clone();
-    let vault = tauri::async_runtime::spawn_blocking(move || -> Result<Vault<TpmKeyStore>, VaultError> {
-        let keys = TpmKeyStore::open(dir.join("keys"))?;
-        let root = dir.join("vault");
-        if root.join("vault.json").exists() { Vault::open(root, keys, &actor) } else { Vault::create(root, keys, &actor) }
+    let vault =
+        tauri::async_runtime::spawn_blocking(move || -> Result<Vault<TpmKeyStore>, VaultError> {
+            let keys = TpmKeyStore::open(dir.join("keys"))?;
+            let root = dir.join("vault");
+            if root.join("vault.json").exists() {
+                Vault::open(root, keys, &actor)
+            } else {
+                Vault::create(root, keys, &actor)
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(e2s)?;
+    *state
+        .vault
+        .lock()
+        .map_err(|_| "estado interno no disponible".to_string())? = Some(vault);
+    Ok(Session {
+        usuario,
+        organizacion: "Este equipo".into(),
     })
-    .await
-    .map_err(|e| e.to_string())?
-    .map_err(e2s)?;
-    *state.vault.lock().map_err(|_| "estado interno no disponible".to_string())? = Some(vault);
-    Ok(Session { usuario, organizacion: "Este equipo".into() })
 }
 
 #[tauri::command]
 fn lock(state: State<'_, AppState>) -> Result<(), String> {
-    *state.vault.lock().map_err(|_| "estado interno no disponible".to_string())? = None;
+    *state
+        .vault
+        .lock()
+        .map_err(|_| "estado interno no disponible".to_string())? = None;
     Ok(())
 }
 
@@ -150,17 +180,35 @@ fn list_compartments(state: State<'_, AppState>) -> Result<Vec<CompartmentDto>, 
     with_vault(&state, |v| {
         Ok(v.compartments()?
             .into_iter()
-            .map(|c| CompartmentDto { id: c.id.hex(), tipo: kind_str(c.kind), nombre: c.name, archivos: c.files })
+            .map(|c| CompartmentDto {
+                id: c.id.hex(),
+                tipo: kind_str(c.kind),
+                nombre: c.name,
+                archivos: c.files,
+            })
             .collect())
     })
 }
 
 #[tauri::command]
-fn create_compartment(state: State<'_, AppState>, nombre: String, tipo: String) -> Result<CompartmentDto, String> {
-    let kind = if tipo == "cliente" { CompartmentKind::Cliente } else { CompartmentKind::Caso };
+fn create_compartment(
+    state: State<'_, AppState>,
+    nombre: String,
+    tipo: String,
+) -> Result<CompartmentDto, String> {
+    let kind = if tipo == "cliente" {
+        CompartmentKind::Cliente
+    } else {
+        CompartmentKind::Caso
+    };
     with_vault(&state, |v| {
         let id = v.create_compartment(nombre.trim(), kind)?;
-        Ok(CompartmentDto { id: id.hex(), tipo: kind_str(kind), nombre: nombre.trim().to_owned(), archivos: 0 })
+        Ok(CompartmentDto {
+            id: id.hex(),
+            tipo: kind_str(kind),
+            nombre: nombre.trim().to_owned(),
+            archivos: 0,
+        })
     })
 }
 
@@ -172,7 +220,14 @@ fn list_files(state: State<'_, AppState>, id: String) -> Result<Vec<FileDto>, St
             .into_iter()
             .filter_map(|f| {
                 let last = f.versions.last()?.clone();
-                Some(FileDto { nombre: f.name, version: last.n, versiones: f.versions.len(), modificado: last.created_at, autor: last.author, tamano: last.size })
+                Some(FileDto {
+                    nombre: f.name,
+                    version: last.n,
+                    versiones: f.versions.len(),
+                    modificado: last.created_at,
+                    autor: last.author,
+                    tamano: last.size,
+                })
             })
             .collect())
     })
@@ -181,17 +236,30 @@ fn list_files(state: State<'_, AppState>, id: String) -> Result<Vec<FileDto>, St
 /// Abre el selector de archivos de Windows y cifra los elegidos en la carpeta.
 /// Los originales no se borran: la persona decide qué hacer con ellos.
 #[tauri::command]
-async fn add_files(app: tauri::AppHandle, state: State<'_, AppState>, id: String) -> Result<usize, String> {
+async fn add_files(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<usize, String> {
     let id = parse_id(&id)?;
-    let picked = app.dialog().file().set_title("Elige los archivos que quieres proteger").blocking_pick_files();
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Elige los archivos que quieres proteger")
+        .blocking_pick_files();
     let Some(paths) = picked else { return Ok(0) };
     let mut added = 0;
     for p in paths {
         let path = p.into_path().map_err(|e| e.to_string())?;
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or("archivo sin nombre")?;
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .ok_or("archivo sin nombre")?;
         let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
         if size > MAX_FILE {
-            return Err(format!("«{name}» supera el tamaño máximo de esta versión (256 MB)."));
+            return Err(format!(
+                "«{name}» supera el tamaño máximo de esta versión (256 MB)."
+            ));
         }
         let bytes = zeroize::Zeroizing::new(std::fs::read(&path).map_err(|e| e.to_string())?);
         with_vault(&state, |v| v.put(&id, &name, &bytes))?;
@@ -201,7 +269,17 @@ async fn add_files(app: tauri::AppHandle, state: State<'_, AppState>, id: String
 }
 
 fn sanitize(name: &str) -> String {
-    name.chars().map(|c| if c.is_alphanumeric() || " -_·.()".contains(c) { c } else { '_' }).collect::<String>().trim().to_owned()
+    name.chars()
+        .map(|c| {
+            if c.is_alphanumeric() || " -_·.()".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>()
+        .trim()
+        .to_owned()
 }
 
 /// Restaura una carpeta al instante `at` (segundos UNIX) en una carpeta nueva dentro de Documentos.
@@ -217,13 +295,24 @@ async fn restore_at(
 ) -> Result<RestoreDto, String> {
     let cid = parse_id(&id)?;
     let nombre = with_vault(&state, |v| {
-        Ok(v.compartments()?.into_iter().find(|c| c.id == cid).map(|c| c.name))
+        Ok(v.compartments()?
+            .into_iter()
+            .find(|c| c.id == cid)
+            .map(|c| c.name))
     })?
     .ok_or("la carpeta no existe")?;
-    require_hello(&window, format!("Restaurar «{nombre}» al estado del {etiqueta} en una carpeta nueva")).await?;
+    require_hello(
+        &window,
+        format!("Restaurar «{nombre}» al estado del {etiqueta} en una carpeta nueva"),
+    )
+    .await?;
 
     let docs = app.path().document_dir().map_err(|e| e.to_string())?;
-    let carpeta = format!("{} ({})", sanitize(&nombre), sanitize(&etiqueta.replace(':', "h")));
+    let carpeta = format!(
+        "{} ({})",
+        sanitize(&nombre),
+        sanitize(&etiqueta.replace(':', "h"))
+    );
     let dest = docs.join("NEXUS CUBE - Restaurado").join(&carpeta);
     let report = with_vault(&state, |v| v.restore(&cid, at, &dest))?;
     Ok(RestoreDto {
@@ -237,7 +326,11 @@ async fn restore_at(
 /// Abre en el Explorador una carpeta de recuperación (sólo dentro de la carpeta de restauraciones).
 #[tauri::command]
 fn reveal(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    let base = app.path().document_dir().map_err(|e| e.to_string())?.join("NEXUS CUBE - Restaurado");
+    let base = app
+        .path()
+        .document_dir()
+        .map_err(|e| e.to_string())?
+        .join("NEXUS CUBE - Restaurado");
     let target = Path::new(&path).canonicalize().map_err(|e| e.to_string())?;
     let base = base.canonicalize().map_err(|e| e.to_string())?;
     if !target.starts_with(&base) {
@@ -246,7 +339,10 @@ fn reveal(app: tauri::AppHandle, path: String) -> Result<(), String> {
     #[cfg(windows)]
     {
         let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        std::process::Command::new(format!(r"{root}\explorer.exe")).arg(&target).spawn().map_err(|e| e.to_string())?;
+        std::process::Command::new(format!(r"{root}\explorer.exe"))
+            .arg(&target)
+            .spawn()
+            .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -263,23 +359,59 @@ fn activity(state: State<'_, AppState>) -> Result<Vec<EventDto>, String> {
                 oname.insert(f.object.hex(), f.name);
             }
         }
-        let name = |m: &HashMap<String, String>, k: &Option<String>| k.as_ref().and_then(|k| m.get(k)).cloned().unwrap_or_else(|| "—".into());
+        let name = |m: &HashMap<String, String>, k: &Option<String>| {
+            k.as_ref()
+                .and_then(|k| m.get(k))
+                .cloned()
+                .unwrap_or_else(|| "—".into())
+        };
         use nexus_vault_local::audit::Kind;
         let mut out: Vec<EventDto> = v
             .audit()?
             .into_iter()
             .map(|e| {
                 let (que, categoria) = match e.kind {
-                    Kind::VaultCreated => ("Se creó el almacén cifrado en este equipo".to_string(), "seguridad"),
-                    Kind::CompartmentCreated => (format!("Creó la carpeta «{}»", name(&cname, &e.compartment)), "seguridad"),
+                    Kind::VaultCreated => (
+                        "Se creó el almacén cifrado en este equipo".to_string(),
+                        "seguridad",
+                    ),
+                    Kind::CompartmentCreated => (
+                        format!("Creó la carpeta «{}»", name(&cname, &e.compartment)),
+                        "seguridad",
+                    ),
                     Kind::VersionWritten => (
-                        format!("Guardó «{}» (versión {}) en «{}»", name(&oname, &e.object), e.version.unwrap_or(0), name(&cname, &e.compartment)),
+                        format!(
+                            "Guardó «{}» (versión {}) en «{}»",
+                            name(&oname, &e.object),
+                            e.version.unwrap_or(0),
+                            name(&cname, &e.compartment)
+                        ),
                         "acceso",
                     ),
-                    Kind::VersionRead => (format!("Abrió «{}» en «{}»", name(&oname, &e.object), name(&cname, &e.compartment)), "acceso"),
-                    Kind::Restored => (format!("Restauró «{}» en una carpeta nueva", name(&cname, &e.compartment)), "copia"),
+                    Kind::VersionRead => (
+                        format!(
+                            "Abrió «{}» en «{}»",
+                            name(&oname, &e.object),
+                            name(&cname, &e.compartment)
+                        ),
+                        "acceso",
+                    ),
+                    Kind::Restored => (
+                        format!(
+                            "Restauró «{}» en una carpeta nueva",
+                            name(&cname, &e.compartment)
+                        ),
+                        "copia",
+                    ),
                 };
-                EventDto { id: e.seq.to_string(), cuando: e.ts, quien: e.actor, que, categoria, recibo: e.seq }
+                EventDto {
+                    id: e.seq.to_string(),
+                    cuando: e.ts,
+                    quien: e.actor,
+                    que,
+                    categoria,
+                    recibo: e.seq,
+                }
             })
             .collect();
         out.reverse();
@@ -291,8 +423,14 @@ fn activity(state: State<'_, AppState>) -> Result<Vec<EventDto>, String> {
 fn verify_audit(state: State<'_, AppState>) -> Result<AuditDto, String> {
     with_vault(&state, |v| {
         let entries = v.audit()?;
-        let last = entries.last().map(|e| e.hash[..12].to_string()).unwrap_or_default();
-        Ok(AuditDto { entradas: entries.len(), detalle: format!("cadena local íntegra · último hash {last}…") })
+        let last = entries
+            .last()
+            .map(|e| e.hash[..12].to_string())
+            .unwrap_or_default();
+        Ok(AuditDto {
+            entradas: entries.len(),
+            detalle: format!("cadena local íntegra · último hash {last}…"),
+        })
     })
 }
 
@@ -314,7 +452,10 @@ async fn device_status() -> Result<serde_json::Value, String> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState { vault: Mutex::new(None) })
+        .manage(AppState {
+            vault: Mutex::new(None),
+        })
+        .manage(server::ServerState::new())
         .invoke_handler(tauri::generate_handler![
             unlock,
             lock,
@@ -326,7 +467,14 @@ fn main() {
             reveal,
             activity,
             verify_audit,
-            device_status
+            device_status,
+            server::server_status,
+            server::server_connect,
+            server::admin_get,
+            server::admin_invite,
+            server::admin_action,
+            server::admin_approve,
+            server::trust_check
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar NEXUS CUBE");

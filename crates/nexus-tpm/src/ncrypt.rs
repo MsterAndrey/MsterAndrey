@@ -3,10 +3,11 @@
 use nexus_vault_local::Error;
 use windows::Security::Credentials::UI::{UserConsentVerificationResult, UserConsentVerifier};
 use windows::Win32::Security::Cryptography::{
-    BCRYPT_OAEP_PADDING_INFO, BCRYPT_RSA_ALGORITHM, BCRYPT_SHA256_ALGORITHM, CERT_KEY_SPEC,
-    MS_PLATFORM_CRYPTO_PROVIDER, NCRYPT_FLAGS, NCRYPT_HANDLE, NCRYPT_KEY_HANDLE,
-    NCRYPT_PAD_OAEP_FLAG, NCRYPT_PROV_HANDLE, NCryptCreatePersistedKey, NCryptDecrypt,
-    NCryptEncrypt, NCryptFinalizeKey, NCryptFreeObject, NCryptOpenKey, NCryptOpenStorageProvider,
+    BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_P256_ALGORITHM, BCRYPT_OAEP_PADDING_INFO,
+    BCRYPT_RSA_ALGORITHM, BCRYPT_SHA256_ALGORITHM, CERT_KEY_SPEC, MS_PLATFORM_CRYPTO_PROVIDER,
+    NCRYPT_FLAGS, NCRYPT_HANDLE, NCRYPT_KEY_HANDLE, NCRYPT_PAD_OAEP_FLAG, NCRYPT_PROV_HANDLE,
+    NCryptCreatePersistedKey, NCryptDecrypt, NCryptEncrypt, NCryptExportKey, NCryptFinalizeKey,
+    NCryptFreeObject, NCryptOpenKey, NCryptOpenStorageProvider, NCryptSignHash,
 };
 use windows::core::{HSTRING, PCWSTR};
 use zeroize::Zeroizing;
@@ -57,6 +58,15 @@ fn open_key(prov: NCRYPT_PROV_HANDLE, name: &HSTRING) -> windows::core::Result<N
 
 /// Crea la clave RSA-2048 persistente en el TPM si no existe. No es exportable (valor por defecto del TPM).
 pub fn ensure_root_key(name: &str) -> Result<(), Error> {
+    ensure_key(name, BCRYPT_RSA_ALGORITHM)
+}
+
+/// Crea la clave ECDSA P-256 persistente del equipo en el TPM si no existe (firma de peticiones al servidor).
+pub fn ensure_device_key(name: &str) -> Result<(), Error> {
+    ensure_key(name, BCRYPT_ECDSA_P256_ALGORITHM)
+}
+
+fn ensure_key(name: &str, alg: PCWSTR) -> Result<(), Error> {
     let (prov, _p) = provider()?;
     let hname = HSTRING::from(name);
     if let Ok(k) = open_key(prov, &hname) {
@@ -69,7 +79,7 @@ pub fn ensure_root_key(name: &str) -> Result<(), Error> {
         NCryptCreatePersistedKey(
             prov,
             &mut key,
-            BCRYPT_RSA_ALGORITHM,
+            alg,
             PCWSTR(hname.as_ptr()),
             CERT_KEY_SPEC(0),
             NCRYPT_FLAGS(0),
@@ -169,6 +179,67 @@ pub fn decrypt(name: &str, data: &[u8]) -> Result<Zeroizing<Vec<u8>>, Error> {
         .map_err(|e| err("descifrado con TPM", &e))?;
         out.truncate(len as usize);
         Ok(out)
+    })
+}
+
+/// Clave pública SEC1 sin comprimir (`04 ‖ X ‖ Y`) de la clave P-256 del equipo.
+pub fn device_public_sec1(name: &str) -> Result<Vec<u8>, Error> {
+    with_key(name, |key| {
+        let mut len = 0u32;
+        // SAFETY: primera llamada sólo para conocer el tamaño del blob.
+        unsafe {
+            NCryptExportKey(
+                key,
+                None,
+                BCRYPT_ECCPUBLIC_BLOB,
+                None,
+                None,
+                &mut len,
+                NCRYPT_FLAGS(0),
+            )
+        }
+        .map_err(|e| err("exportar la clave pública del equipo (tamaño)", &e))?;
+        let mut blob = vec![0u8; len as usize];
+        // SAFETY: `blob` tiene exactamente `len` bytes.
+        unsafe {
+            NCryptExportKey(
+                key,
+                None,
+                BCRYPT_ECCPUBLIC_BLOB,
+                None,
+                Some(&mut blob),
+                &mut len,
+                NCRYPT_FLAGS(0),
+            )
+        }
+        .map_err(|e| err("exportar la clave pública del equipo", &e))?;
+        // BCRYPT_ECCKEY_BLOB: dwMagic (u32) ‖ cbKey (u32) ‖ X ‖ Y.
+        if blob.len() < 8 {
+            return Err(Error::Corrupt("clave pública del equipo"));
+        }
+        let cb = u32::from_le_bytes([blob[4], blob[5], blob[6], blob[7]]) as usize;
+        if cb != 32 || blob.len() < 8 + 2 * cb {
+            return Err(Error::Corrupt("clave pública del equipo"));
+        }
+        let mut out = Vec::with_capacity(65);
+        out.push(0x04);
+        out.extend_from_slice(&blob[8..8 + 2 * cb]);
+        Ok(out)
+    })
+}
+
+/// Firma un resumen SHA-256 con la clave del equipo. Devuelve r ‖ s (64 bytes).
+pub fn device_sign(name: &str, digest: &[u8; 32]) -> Result<[u8; 64], Error> {
+    with_key(name, |key| {
+        let mut sig = [0u8; 64];
+        let mut len = 0u32;
+        // SAFETY: `digest` y `sig` son búferes válidos de 32 y 64 bytes.
+        unsafe { NCryptSignHash(key, None, digest, Some(&mut sig), &mut len, NCRYPT_FLAGS(0)) }
+            .map_err(|e| err("firma con la clave del equipo", &e))?;
+        if len != 64 {
+            return Err(Error::Corrupt("firma del equipo"));
+        }
+        Ok(sig)
     })
 }
 

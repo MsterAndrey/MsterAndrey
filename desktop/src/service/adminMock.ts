@@ -69,9 +69,10 @@ const newRequest = (r: Omit<ApprovalRequest, 'id' | 'creada' | 'expira' | 'aprob
 
 export const adminMock: AdminService = {
   disponible: true,
+  helloNativo: false,
   async me() {
     await wait(100);
-    return ME;
+    return { ...ME, organizacion: 'Bufete Demo S.A.S.' };
   },
   async people() {
     await wait(150);
@@ -84,7 +85,7 @@ export const adminMock: AdminService = {
     const p: Person = { id: `p-${++seq}`, nombre, correo, cargo, funciones: [], estado: 'invitado', equipos: 0, ultimoAcceso: '—', credencial: 'Pendiente' };
     PEOPLE.push(p);
     log(`Invitó a ${nombre} (${cargo}). Deberá registrar su equipo y su credencial; no tiene acceso a ninguna carpeta.`);
-    return p;
+    return { person: p };
   },
   async suspend(id) {
     await wait(250);
@@ -181,7 +182,4 @@ export const adminMock: AdminService = {
 };
 
 /** En la aplicación instalable aún no hay servidor de organización. */
-export const adminUnavailable: AdminService = {
-  ...adminMock,
-  disponible: false,
-};
+

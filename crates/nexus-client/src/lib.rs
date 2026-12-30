@@ -8,6 +8,8 @@
 //! **Prototipo, no auditado.** En producción, la URL del servidor debe ser `https://`.
 #![forbid(unsafe_code)]
 
+pub mod desktop;
+
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
@@ -79,7 +81,7 @@ impl core::fmt::Display for ClientError {
 
 impl std::error::Error for ClientError {}
 
-fn err(status: u16, message: impl Into<String>) -> ClientError {
+pub(crate) fn err(status: u16, message: impl Into<String>) -> ClientError {
     ClientError {
         status,
         message: message.into(),

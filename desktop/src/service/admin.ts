@@ -1,5 +1,5 @@
 /**
- * Contrato de la consola de administración de la organización (NEXUS Server, aún no existe).
+ * Contrato de la consola de administración de la organización (NEXUS Server, `crates/nexus-server`).
  *
  * Reglas (ADR-0007, ADR-0011):
  * - Administrar personas NO da acceso al contenido de las carpetas: aquí no hay ninguna operación de lectura de datos.
@@ -17,7 +17,7 @@ export interface Person {
   correo: string;
   cargo: Cargo;
   funciones: Funcion[];
-  estado: 'activo' | 'suspendido' | 'invitado';
+  estado: 'activo' | 'suspendido' | 'invitado' | 'baja';
   equipos: number;
   ultimoAcceso: string;
   credencial: 'Llave de seguridad FIDO2' | 'Windows Hello' | 'Pendiente';
@@ -34,7 +34,7 @@ export interface FolderAccess {
 
 export interface ApprovalRequest {
   id: string;
-  tipo: 'acceso' | 'exportacion' | 'baja';
+  tipo: 'acceso' | 'exportacion' | 'baja' | 'reactivar' | 'funciones';
   descripcion: string;
   solicitanteId: string;
   solicitante: string;
@@ -46,7 +46,7 @@ export interface ApprovalRequest {
   aprobadores: string;
   /** Personas autorizadas a aprobar; el servidor lo verifica (nunca incluye a quien solicita). */
   aprobadoresIds: string[];
-  estado: 'pendiente' | 'aprobada' | 'rechazada';
+  estado: 'pendiente' | 'aprobada' | 'rechazada' | 'caducada';
 }
 
 export interface Device {
@@ -67,12 +67,25 @@ export interface AdminEvent {
   que: string;
 }
 
+export interface Me {
+  id: string;
+  nombre: string;
+  funciones: Funcion[];
+  organizacion: string;
+}
+
 export interface AdminService {
   readonly disponible: boolean;
+  /**
+   * Si es `true`, Windows Hello lo muestra el propio Windows (desde el motor en Rust) con el texto de la solicitud;
+   * la interfaz no debe mostrar su propia ventana.
+   */
+  readonly helloNativo: boolean;
   /** Persona que usa la consola y sus funciones. */
-  me(): Promise<{ id: string; nombre: string; funciones: Funcion[] }>;
+  me(): Promise<Me>;
   people(): Promise<Person[]>;
-  invite(nombre: string, correo: string, cargo: Cargo): Promise<Person>;
+  /** Devuelve la persona y, con un servidor real, el código de un solo uso que se le debe entregar por otro canal. */
+  invite(nombre: string, correo: string, cargo: Cargo): Promise<{ person: Person; codigo?: string }>;
   suspend(personId: string): Promise<void>;
   reactivate(personId: string): Promise<ApprovalRequest>;
   requestOffboarding(personId: string): Promise<ApprovalRequest>;
@@ -85,4 +98,8 @@ export interface AdminService {
   devices(): Promise<Device[]>;
   revokeDevice(deviceId: string): Promise<void>;
   log(): Promise<AdminEvent[]>;
+  /** Comprueba en este equipo que el registro NEXUS TRUST es consistente con lo visto antes (sólo con servidor). */
+  verifyTrust?(): Promise<string>;
+  /** Registra este equipo en un servidor con el código de invitación (sólo cuando no está conectado). */
+  connect?(url: string, codigo: string): Promise<void>;
 }

@@ -152,3 +152,60 @@ pub fn windows_hello_for_window(hwnd: isize, message: &str) -> Result<HelloResul
         ))
     }
 }
+
+/// Nombre de la clave persistente del equipo (ECDSA P-256) dentro del TPM.
+pub const DEVICE_KEY_NAME: &str = "NexusCube-Device-v1";
+
+/// Clave del equipo en el TPM: firma las peticiones a NEXUS Server sin poder salir del chip.
+pub struct TpmDeviceKey {
+    _priv: (),
+}
+
+impl TpmDeviceKey {
+    /// Abre (y crea si no existe) la clave del equipo en el TPM.
+    ///
+    /// # Errors
+    /// [`Error::KeyStore`] si no hay TPM 2.0 o no es Windows.
+    pub fn open() -> Result<Self, Error> {
+        #[cfg(windows)]
+        {
+            ncrypt::ensure_device_key(DEVICE_KEY_NAME)?;
+            Ok(TpmDeviceKey { _priv: () })
+        }
+        #[cfg(not(windows))]
+        Err(Error::KeyStore(
+            "la clave del equipo en el TPM sólo está disponible en Windows".into(),
+        ))
+    }
+
+    /// Clave pública SEC1 sin comprimir (65 bytes).
+    ///
+    /// # Errors
+    /// Si el TPM no responde.
+    pub fn public_key_sec1(&self) -> Result<Vec<u8>, Error> {
+        #[cfg(windows)]
+        {
+            ncrypt::device_public_sec1(DEVICE_KEY_NAME)
+        }
+        #[cfg(not(windows))]
+        Err(Error::KeyStore("no disponible fuera de Windows".into()))
+    }
+
+    /// Firma `message` (SHA-256 + ECDSA P-256 en el TPM). Devuelve r ‖ s.
+    ///
+    /// # Errors
+    /// Si el TPM no responde.
+    pub fn sign(&self, message: &[u8]) -> Result<[u8; 64], Error> {
+        use sha2::{Digest, Sha256};
+        let digest: [u8; 32] = Sha256::digest(message).into();
+        #[cfg(windows)]
+        {
+            ncrypt::device_sign(DEVICE_KEY_NAME, &digest)
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = digest;
+            Err(Error::KeyStore("no disponible fuera de Windows".into()))
+        }
+    }
+}

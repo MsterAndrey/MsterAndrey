@@ -502,6 +502,32 @@ async fn request_export(
     Ok(Json(json!({ "approval_id": a, "recibo": recibo })))
 }
 
+fn approval_names(org: &crate::org::Org, a: &crate::org::Approval) -> Value {
+    use crate::org::Accion;
+    let mut m = serde_json::Map::new();
+    let mut person = |id: &str| {
+        if let Some(p) = org.people.get(id) {
+            m.insert(id.to_owned(), Value::String(p.nombre.clone()));
+        }
+    };
+    person(&a.solicitante);
+    a.aprobadores.iter().for_each(|x| person(x));
+    a.aprobaciones.iter().for_each(|(x, _)| person(x));
+    let (folder, target) = match &a.accion {
+        Accion::Acceso { folder, person } => (Some(folder), Some(person)),
+        Accion::Exportacion { folder } => (Some(folder), None),
+        Accion::Baja { person } | Accion::Reactivar { person } => (None, Some(person)),
+        Accion::Funciones { person, .. } => (None, Some(person)),
+    };
+    if let Some(t) = target {
+        person(t);
+    }
+    if let Some(f) = folder.and_then(|f| org.folders.get(f)) {
+        m.insert(f.id.clone(), Value::String(f.nombre.clone()));
+    }
+    Value::Object(m)
+}
+
 async fn list_approvals(
     State(st): State<Shared>,
     m: Method,
@@ -517,7 +543,13 @@ async fn list_approvals(
         .approvals
         .values()
         .filter(|a| admin || a.solicitante == actor || a.aprobadores.contains(&actor))
-        .map(|a| serde_json::to_value(a).unwrap_or(Value::Null))
+        .map(|a| {
+            let mut v = serde_json::to_value(a).unwrap_or(Value::Null);
+            // Nombres de lo que involucra la solicitud, para que quien aprueba sepa qué aprueba aunque no sea
+            // miembro de la carpeta (no da acceso a la lista de carpetas ni a su contenido).
+            v["nombres"] = approval_names(&s.org, a);
+            v
+        })
         .collect();
     Ok(Json(json!(list)))
 }

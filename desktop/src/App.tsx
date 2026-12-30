@@ -10,12 +10,12 @@ import { Recovery } from './screens/Recovery';
 import { Activity } from './screens/Activity';
 import { Device } from './screens/Device';
 import { Admin } from './screens/admin/Admin';
-import { adminMock, adminUnavailable } from './service/adminMock';
+import { adminMock } from './service/adminMock';
+import { adminDisconnected, adminReal, serverStatus } from './service/adminReal';
+import type { AdminService } from './service/admin';
 
 // Dentro de la aplicación de Windows se usa el motor real; en el navegador, la demostración.
 const service: NexusService = isDesktopApp ? realService : mockService;
-// La consola de administración necesita NEXUS Server (aún no existe): en la app instalable se explica; en la demo, datos ficticios.
-const adminService = isDesktopApp ? adminUnavailable : adminMock;
 
 const viewFromHash = (): View => {
   const h = window.location.hash.slice(1);
@@ -34,6 +34,13 @@ export function App() {
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [restoreFrom, setRestoreFrom] = useState<Compartment | undefined>();
+  // Consola de administración: en la app instalable, contra NEXUS Server si el equipo está conectado; en la demo, datos ficticios.
+  const [adminService, setAdminService] = useState<AdminService>(isDesktopApp ? adminDisconnected : adminMock);
+  const refreshServer = useCallback(() => {
+    if (!isDesktopApp) return;
+    serverStatus().then((st) => setAdminService(st.conectado ? adminReal : adminDisconnected)).catch(() => setAdminService(adminDisconnected));
+  }, []);
+  useEffect(refreshServer, [refreshServer]);
 
   useEffect(() => {
     const onHash = () => setView(viewFromHash());
@@ -101,7 +108,7 @@ export function App() {
           )}
           {view === 'actividad' && <Activity service={service} activity={activity} />}
           {view === 'equipo' && <Device device={device} />}
-          {view === 'administracion' && <Admin service={adminService} />}
+          {view === 'administracion' && <Admin service={adminService} onConnected={refreshServer} />}
         </>
       )}
     </Shell>
